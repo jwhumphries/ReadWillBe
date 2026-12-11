@@ -9,7 +9,7 @@ RUN go install github.com/air-verse/air@latest && \
 
 # Stage 2: Development Environment
 # Uses custom frontend image (Bun + Tailwind) as base
-FROM ghcr.io/jwhumphries/frontend:latest@sha256:7270e8fbe7f4629906764604b12b77182e3714474ccee5b14aa01ccc6b8a5b53 AS dev
+FROM ghcr.io/jwhumphries/frontend:latest@sha256:9c6c106a29e9b827b0750b2a26c554c6d5101aef0dde9de1731dcf98aefe2717 AS dev
 WORKDIR /app
 
 # Install system dependencies (git/curl needed for dev tools)
