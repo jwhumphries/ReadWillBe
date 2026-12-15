@@ -1,60 +1,71 @@
-import React from 'react';
 import {createRoot} from 'react-dom/client';
+import type {ComponentType} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {queryClient} from './lib/queryClient';
 import {Toaster} from './components/Toaster';
-
-// Import components
+import {ErrorBoundary} from './components/ErrorBoundary';
 import {PlanEditor} from './components/PlanEditor';
+import type {PlanEditorProps} from './components/PlanEditor';
 import {NotificationBell} from './components/NotificationBell';
+import type {NotificationBellProps} from './components/NotificationBell';
 import {PasswordInput} from './components/PasswordInput';
+import type {PasswordInputProps} from './components/PasswordInput';
 import {DashboardReadings} from './components/DashboardReadings';
+import type {DashboardReadingsProps} from './components/DashboardReadings';
 
-// Component registry - maps component names to React components.
-// Each component has its own props type; the registry must accept any of them.
-// `any` is genuinely necessary here for the islands pattern: components are
-// looked up by name and spread runtime-parsed JSON props at mount time.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const components: Record<string, React.ComponentType<any>> = {
-  PlanEditor: PlanEditor,
-  NotificationBell: NotificationBell,
-  PasswordInput: PasswordInput,
-  DashboardReadings: DashboardReadings,
+// Island name to props; the names match the @React calls in internal/views.
+interface IslandProps {
+  PlanEditor: PlanEditorProps;
+  NotificationBell: NotificationBellProps;
+  PasswordInput: PasswordInputProps;
+  DashboardReadings: DashboardReadingsProps;
+}
+
+const islands: {
+  [Name in keyof IslandProps]: ComponentType<IslandProps[Name]>;
+} = {
+  PlanEditor,
+  NotificationBell,
+  PasswordInput,
+  DashboardReadings,
 };
 
-// Mount all React components when DOM is ready
+function isIslandName(name: string): name is keyof IslandProps {
+  return Object.hasOwn(islands, name);
+}
+
+function parseProps(json: string | null): object {
+  if (!json) return {};
+  try {
+    const props: unknown = JSON.parse(json);
+    return typeof props === 'object' && props !== null ? props : {};
+  } catch {
+    return {};
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  // First, mount the global providers (Toaster, etc.)
   const globalRoot = document.createElement('div');
   globalRoot.id = 'react-global-root';
   document.body.appendChild(globalRoot);
-  const globalReactRoot = createRoot(globalRoot);
-  globalReactRoot.render(<Toaster />);
+  createRoot(globalRoot).render(<Toaster />);
 
-  // Then mount individual components
-  const mounts = document.querySelectorAll('[data-react-component]');
-  mounts.forEach(mount => {
-    const componentName = mount.getAttribute('data-react-component');
-    const propsJson = mount.getAttribute('data-props');
-
-    if (componentName && components[componentName]) {
-      const Component = components[componentName];
-      let props: Record<string, unknown> = {};
-      if (propsJson) {
-        try {
-          props = JSON.parse(propsJson);
-        } catch {
-          props = {};
-        }
-      }
-      const root = createRoot(mount);
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <Component {...props} />
-        </QueryClientProvider>,
-      );
-    } else if (componentName) {
-      console.warn(`React component '${componentName}' not found in registry.`);
+  document.querySelectorAll('[data-react-component]').forEach(mount => {
+    const name = mount.getAttribute('data-react-component');
+    if (!name) return;
+    if (!isIslandName(name)) {
+      console.warn(`React component '${name}' not found in registry.`);
+      return;
     }
+    // The server renders props from typed Go values for this island.
+    const Island = islands[name] as ComponentType<object>;
+    const props = parseProps(mount.getAttribute('data-props'));
+    createRoot(mount).render(
+      <QueryClientProvider client={queryClient}>
+        <ErrorBoundary>
+          <Island {...props} />
+        </ErrorBoundary>
+      </QueryClientProvider>,
+    );
   });
 });
