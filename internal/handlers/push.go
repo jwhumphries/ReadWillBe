@@ -53,7 +53,7 @@ func validatePushSubscription(req PushSubscriptionRequest) error {
 func (a *API) SaveSubscription(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	var req PushSubscriptionRequest
@@ -92,7 +92,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 func (a *API) RemoveSubscription(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	var req struct {
@@ -113,7 +113,7 @@ func (a *API) RemoveSubscription(c *echo.Context) error {
 func (a *API) RemoveAllSubscriptions(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	if err := a.Repo.RemoveAllSubscriptions(c.Request().Context(), user.ID); err != nil {

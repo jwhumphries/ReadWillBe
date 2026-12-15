@@ -144,7 +144,7 @@ func (a *API) ManualPlanForm(c *echo.Context) error {
 func (a *API) UpdateDraftTitle(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	title := c.FormValue("title")
@@ -169,14 +169,14 @@ func (a *API) UpdateDraftTitle(c *echo.Context) error {
 func (a *API) AddDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	date := c.FormValue("date")
 	content := c.FormValue("content")
 
 	if date == "" || content == "" {
-		return c.NoContent(http.StatusBadRequest)
+		return echo.NewHTTPError(http.StatusBadRequest, "Date and content are required")
 	}
 
 	if len(content) > MaxContentLength {
@@ -205,7 +205,7 @@ func (a *API) AddDraftReading(c *echo.Context) error {
 func (a *API) GetDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -219,14 +219,14 @@ func (a *API) GetDraftReading(c *echo.Context) error {
 			return render(c, 200, views.ManualReadingRow(r))
 		}
 	}
-	return c.NoContent(http.StatusNotFound)
+	return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 }
 
 // GetDraftReadingEdit renders one draft reading row in edit mode.
 func (a *API) GetDraftReadingEdit(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -240,14 +240,14 @@ func (a *API) GetDraftReadingEdit(c *echo.Context) error {
 			return render(c, 200, views.ManualReadingRowEdit(r))
 		}
 	}
-	return c.NoContent(http.StatusNotFound)
+	return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 }
 
 // UpdateDraftReading updates one draft reading.
 func (a *API) UpdateDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -255,7 +255,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 	content := c.FormValue("content")
 
 	if date == "" || content == "" {
-		return c.NoContent(http.StatusBadRequest)
+		return echo.NewHTTPError(http.StatusBadRequest, "Date and content are required")
 	}
 
 	if len(content) > MaxContentLength {
@@ -278,7 +278,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 	}
 
 	if updated == nil {
-		return c.NoContent(http.StatusNotFound)
+		return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 	}
 
 	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
@@ -292,7 +292,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 func (a *API) DeleteDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -319,7 +319,7 @@ func (a *API) DeleteDraftReading(c *echo.Context) error {
 func (a *API) DeleteDraft(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	if err := clearDraftData(c, a.Repo); err != nil {

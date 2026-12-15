@@ -236,6 +236,7 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 	e.GET("/api/plans/:id/status", api.APIPlanStatus)
 	e.POST("/plans/draft/title", api.UpdateDraftTitle)
 	e.POST("/reading/:id/complete", api.CompleteReading)
+	e.POST("/plans/draft/reading", api.AddDraftReading)
 
 	t.Run("api errors are JSON messages", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/api/plans/999/status", nil)
@@ -259,6 +260,10 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Title cannot start with formula characters")
+
+		rec = serveWithHeaders(e, http.MethodPost, "/plans/draft/reading", map[string]string{"HX-Request": "true"})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Date and content are required")
 	})
 
 	t.Run("plain request keeps the text message", func(t *testing.T) {

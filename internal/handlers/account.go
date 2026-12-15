@@ -111,7 +111,7 @@ func (a *API) SendTestEmailHandler(c *echo.Context) error {
 
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	to := strings.TrimSpace(c.FormValue("email"))
