@@ -1,122 +1,85 @@
-# AGENTS.md
+# ReadWillBe
 
-This file is the canonical guide for AI agents working in this repository. Human contributors should start with [README.md](README.md).
+Tracks progress through daily reading plans. Go (Echo v5, cobra, viper,
+slog, GORM + SQLite) rendering templ pages with htmx, plus React 19 islands
+(Vite, Tailwind 4, DaisyUI 5). Built from the app-base `templ/` template.
 
-## Build & Development Commands
+## Commands
 
-**All builds, tests, lints, and formatters run through Dagger.** The `justfile` in the repo root is a thin wrapper that invokes the Dagger module at `.dagger/`. Do not run `bun`, `go test`, `go build`, `golangci-lint`, `goimports`, `eslint`, `prettier`, or `tsc` directly on the host — always use `just` (or `dagger -m .dagger call ...`) so the toolchain is pinned and reproducible. The one exception is `templ fmt`, which `just templ-fmt` invokes directly because the templ CLI is part of the dev environment, not the Dagger image.
+- `task dev` / `task dev:logs` / `task dev:stop`: the dev stack on :8080.
+- `task check`: every check through Dagger. Run it before pushing.
+- `task lint`, `task test`, `task fmt`, `task generate`, `task build`, `task release`.
+- `task release:tag TAG=vX.Y.Z` cuts a release; `task deploy:helm` deploys a published chart. Never put secrets in `chart/values.yaml` or the Taskfile.
+- `go generate ./...` before `go build` on a fresh clone (templ output is not committed).
+- Do not run bun or node on the host; use the containers or Dagger.
 
-```bash
-# Development
-just dev              # Start dev environment with hot-reload at http://localhost:7331
+## Conventions
 
-# Quality gates (Dagger)
-just check            # lint + typecheck + test + prettier-check + eslint-check in parallel (one Dagger session)
-just lint             # golangci-lint + ESLint, sequentially (two Dagger calls); subset of `just check`
-just lint-go          # golangci-lint only
-just lint-js          # ESLint only (frontend/)
-just typecheck        # TypeScript type checking
-just test             # Go tests
-just format-check     # Prettier in check-only mode
+This app follows the app-base stack docs; read them before changing
+structure, tooling or CI:
 
-# Build
-just build-assets     # Compile Tailwind CSS + React/TypeScript bundles
-just build            # Build production Docker image (gated on `just check`)
+- [stack.md](https://github.com/jwhumphries/app-base/blob/main/docs/stack.md): versions, where each is pinned, how the pieces fit
+- [conventions.md](https://github.com/jwhumphries/app-base/blob/main/docs/conventions.md): Go, React/TS and templ rules, and which lint rule enforces each
+- [ci.md](https://github.com/jwhumphries/app-base/blob/main/docs/ci.md): the pre-push attestation and the reusable workflows
+- [deploy-helm.md](https://github.com/jwhumphries/app-base/blob/main/docs/deploy-helm.md): releases and deploys
 
-# Formatters
-just fmt              # goimports on Go files
-just templ-fmt        # templ fmt across internal/views
-just format           # Prettier --write on JS/TS/JSON/CSS
-```
+The lint configs (`.golangci.yml`, `frontend/eslint.config.js`) and
+`internal/views/views_conventions_test.go` enforce most of them.
 
-`just --list` prints the full set of recipes.
+## Deviations from app-base
 
-### Running a single test
+- **Tests use testify.** `.golangci.yml` exempts `github.com/stretchr/testify`
+  from depguard in `_test.go` files until the tests are converted to stdlib
+  `testing`. Write new tests with stdlib `testing`.
+- **Service worker outside Vite.** `internal/static/serviceWorker.js` is
+  embedded by `sw.go` and served at `/serviceWorker.js` (root scope for push
+  notifications). The Dagger Go source filter drops non-Go files, so
+  `dagger.json` lists it in `goInclude`.
+- **`chownData` is off.** There is no fly volume; the release image runs the
+  binary as the non-root user and the chart's `fsGroup` makes `/data`
+  writable.
+- **Toasts via `HX-Trigger`.** The central error handler
+  (`internal/handlers/errors.go`) answers htmx requests with an `HX-Trigger`
+  `toast` event that the React Toaster shows, not the template's
+  `HX-Retarget: #toasts`. htmx swaps 422 (a form re-rendered with errors) but
+  no other 4xx/5xx; `frontend/src/htmx.ts` toasts any error response that
+  lacks a `toast` trigger.
+- **No fly app.** No `fly.toml`, and `release.yml` keeps `fly: false`. The
+  chart is deployed to the homelab cluster by ArgoCD, which pins the chart
+  version.
+- **CSRF tokens.** Forms post a hidden `_csrf` field (or the
+  `X-CSRF-Token` header) instead of relying on Echo's `Sec-Fetch-Site`
+  check.
+- **Users and passwords.** Passwords are argon2id and sessions live in the
+  database (30 days, sliding). `readwillbe user set-password <email>` reads
+  the password from stdin and signs that user out everywhere. Users created
+  before the argon2id switch have bcrypt hashes that no longer verify; an
+  operator must run `set-password` for each.
+- **Background work in the app process.** Expired sessions are purged at
+  startup and daily; the push worker (`internal/service/push`) sends
+  reminders at each user's notification time in the `TZ` zone
+  (`time/tzdata` is embedded).
+- **Dev seed data.** With `-tags dev` and `READWILLBE_SEED_DB=true`,
+  `seed_dev.go` creates a test user and sample plans.
 
-Tests run inside Dagger containers. `just test` is a wrapper for:
+## Configuration
 
-```bash
-dagger -m .dagger call test --source=.
-```
+`READWILLBE_*` env vars (or `readwillbe.yaml` / `--config`), validated in
+`internal/config`; the full list is in `docs/docker.md`. Differences from
+the template's keys:
 
-To run a single test or test package, edit `.dagger/main.go` temporarily to scope the `go test` invocation (the module currently runs `go test ./...`). There is no `--run`-style passthrough today.
+- The listen address key is `port` (`READWILLBE_PORT`, default `:8080`), not
+  `addr`.
+- `READWILLBE_SECURE_COOKIES` marks the session and CSRF cookies Secure.
+  Default `false`; the chart sets `"true"`.
+- `READWILLBE_HOSTNAME` (public base URL) is required when
+  `READWILLBE_EMAIL_PROVIDER` is `smtp` or `resend`, because digest emails
+  link back to the app.
 
-## Architecture Overview
+## Domain model
 
-### Tech Stack
-
-- **Backend**: Go 1.26, Echo, SQLite via `go-sqlite3` and GORM
-- **Frontend**: Templ (Go HTML templates) + React 19 islands + Tailwind CSS v4 + DaisyUI 5
-- **Build/CI**: Dagger module at `.dagger/`, Docker, Bun for JS/CSS tooling
-- **Task runner**: `just`
-- **Deploy**: Kubernetes via the Helm chart in `chart/`
-
-### Request Flow
-
-1. Echo router in `cmd/readwillbe/server.go` handles HTTP requests.
-2. Handlers in `internal/handlers` render Templ templates from `internal/views/*.templ`.
-3. Templates compose DaisyUI component wrappers from `internal/views/components/`.
-4. React components mount as "islands" inside Templ output for interactive features.
-
-### React Islands Pattern
-
-React components mount into Templ-rendered HTML via a name-keyed registry.
-
-```go
-// In a .templ file - mount a React component with props
-@React("ComponentName", map[string]interface{}{"prop": value})
-```
-
-The registry at `frontend/src/index.tsx` maps component names to React components. At runtime, an effect on `DOMContentLoaded` finds every `[data-react-component]` element and mounts the matching component, passing the props as parsed JSON.
-
-To add a new React component:
-
-1. Create it in `frontend/src/components/`.
-2. Add its props to `IslandProps` and the component to `islands` in `frontend/src/index.tsx`.
-3. Add a typed `XProps` struct and constructor `X(props)` with a no-JS fallback in `internal/views/island.go`, and render `@X(XProps{...})` from a `.templ` file.
-
-### DaisyUI Components
-
-`internal/views/components/` holds the few hand-written DaisyUI wrappers the app repeats (`Alert`, `ConfirmModal`). It imports only templ and the standard library; elsewhere, write DaisyUI 5 classes directly in the markup. `internal/views/views_conventions_test.go` (from the app-base templ flavor) enforces the views rules: Go only in `.go` files, no `<script>` or templ `script` blocks, no `templ.Raw`, DaisyUI 5 class names, typed islands, `XPage` names with a render test, and `templ fmt`.
-
-### Data Models
-
-Domain types live in `internal/model/`:
-
-- `User` — authentication and user settings
-- `Plan` — a collection of readings (e.g., "Bible Reading Plan 2025")
-- `Reading` — an individual reading entry with date, content, and completion status
-- `PushSubscription` — browser push notification subscriptions
-
-`Reading` supports three date types — `day`, `week`, `month` — which determine when an entry is due and how overdue status is calculated.
-
-### Environment Configuration
-
-All runtime config is read from `READWILLBE_*` environment variables via Viper.
-
-- `READWILLBE_DB_PATH` — SQLite database path
-- `READWILLBE_PORT` — server port (default `:8080`)
-- `READWILLBE_SECURE_COOKIES` — marks session and CSRF cookies Secure (default `false`; the Helm chart sets `true`)
-
-### Key Directories
-
-```
-cmd/readwillbe/             # Main application: cobra commands, server wiring, route table
-internal/handlers/          # HTTP handlers, methods on handlers.API
-cmd/dev/                    # Local dev tooling
-internal/views/             # Templ page templates
-internal/views/components/  # Hand-written DaisyUI wrappers
-internal/model/             # Domain types (User, Plan, Reading, ...)
-internal/repository/        # Persistence layer
-internal/middleware/        # Echo middleware
-frontend/src/               # React 19 + TypeScript sources
-.dagger/                    # Dagger module (CI/build pipeline)
-chart/                      # Helm chart for Kubernetes
-static/                     # Compiled assets (generated by `just build-assets`) - do not edit
-```
-
-## Style Guides & Documented Deviations
-
-This repo follows the conventions from a separate `style-guides` repo (Anthropic internal style guides), with a few intentional deviations recorded here. The local copy of those guides lives at `/Users/john/code/git/style-guides/` on the primary developer machine — that path is the canonical reference when running locally but will not resolve on other hosts or in CI.
-
-- **Parallel `Check` Dagger function instead of split GitHub Actions jobs.** `just check` runs lint, typecheck, test, prettier-check, and eslint-check concurrently inside a single Dagger session (see `Readwillbe.Check` in `.dagger/main.go`). This is faster locally and in CI because the Dagger engine and module cache are shared across stages. The trade-off is coarser-grained status reporting in the GitHub UI (one job either passes or fails) compared to the style-guides `ci/` pattern that uses one job per task. `Release` gates on `Check`, so `just build` runs all quality checks before producing the Docker image.
+Users own `Plan`s, each a list of `Reading`s uploaded as CSV
+(`internal/service/csv`). A reading's date is a day, an ISO week or a month,
+which sets when it is due and when it becomes overdue. `PushSubscription`
+rows hold browser push endpoints; email digests go through
+`internal/service/email`.
