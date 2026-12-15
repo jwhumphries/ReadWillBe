@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -9,8 +10,6 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/config"
 
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func TestSignUpWithEmailAndPassword(t *testing.T) {
@@ -31,13 +30,21 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		user, err := repo.UserByEmail(t.Context(), "john@example.com")
-		require.NoError(t, err)
-		assert.Equal(t, "John Doe", user.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user.Name != "John Doe" {
+			t.Errorf("Name = %q, want %q", user.Name, "John Doe")
+		}
 
-		assert.True(t, newTestHasher().Verify("securepassword123", user.Password))
+		if !newTestHasher().Verify("securepassword123", user.Password) {
+			t.Error("stored password hash does not verify the signup password")
+		}
 	})
 
 	t.Run("duplicate email", func(t *testing.T) {
@@ -56,8 +63,10 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 
 	t.Run("password too short", func(t *testing.T) {
@@ -74,8 +83,10 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 
 	t.Run("invalid email", func(t *testing.T) {
@@ -92,8 +103,10 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 
 	t.Run("name too long", func(t *testing.T) {
@@ -110,8 +123,10 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 }
 
@@ -133,7 +148,9 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatal(err)
+		}
 	})
 
 	t.Run("wrong password", func(t *testing.T) {
@@ -149,8 +166,10 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 
 	t.Run("non-existent user", func(t *testing.T) {
@@ -166,8 +185,10 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 
 	t.Run("invalid email format", func(t *testing.T) {
@@ -183,7 +204,9 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 
 		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
-		require.NoError(t, err)
-		assert.Equal(t, 422, rec.Code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertStatus(t, rec, http.StatusUnprocessableEntity)
 	})
 }

@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
-
-	"github.com/stretchr/testify/assert"
 )
 
 func cacheLen(c *UserCache) int {
@@ -31,11 +29,23 @@ func TestUserCache_Cleanup(t *testing.T) {
 	cache.Set(user)
 
 	cached, found := cache.Get(user.ID)
-	assert.True(t, found)
-	assert.Equal(t, user.Email, cached.Email)
+	if !found {
+		t.Error("Get found = false, want true")
+	}
+	if cached.Email != user.Email {
+		t.Errorf("Email = %q, want %q", cached.Email, user.Email)
+	}
 
-	assert.Eventually(t, func() bool { return cacheLen(cache) == 0 },
-		time.Second, 5*time.Millisecond, "Cache should be empty after cleanup")
+	deadline := time.After(time.Second)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for cacheLen(cache) != 0 {
+		select {
+		case <-deadline:
+			t.Fatalf("Cache should be empty after cleanup, has %d entries", cacheLen(cache))
+		case <-tick.C:
+		}
+	}
 }
 
 func TestUserCache_RunCleanup_StopsOnCancel(t *testing.T) {
@@ -66,6 +76,7 @@ func TestUserCache_Get_Expired(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 
-	_, found := cache.Get(1)
-	assert.False(t, found, "Should return false for expired user")
+	if _, found := cache.Get(1); found {
+		t.Error("Should return false for expired user")
+	}
 }

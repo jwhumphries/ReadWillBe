@@ -1,11 +1,9 @@
 package repository
 
 import (
+	"errors"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
 )
@@ -20,13 +18,23 @@ func TestCreatePlanStoresItsReadings(t *testing.T) {
 		{Content: "Psalm 1", Date: time.Now(), DateType: model.DateTypeDay},
 		{Content: "Psalm 2", Date: time.Now(), DateType: model.DateTypeDay},
 	}
-	require.NoError(t, repo.CreatePlan(ctx, plan, readings))
+	if err := repo.CreatePlan(ctx, plan, readings); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
 
 	got, err := repo.PlanWithReadings(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "active", got.Status, "the column default applies")
-	assert.Len(t, got.Readings, 2)
-	assert.Equal(t, model.StatusPending, got.Readings[0].Status)
+	if err != nil {
+		t.Fatalf("PlanWithReadings: %v", err)
+	}
+	if got.Status != "active" {
+		t.Errorf("the column default applies: Status = %q, want %q", got.Status, "active")
+	}
+	if len(got.Readings) != 2 {
+		t.Fatalf("len(Readings) = %d, want 2", len(got.Readings))
+	}
+	if got.Readings[0].Status != model.StatusPending {
+		t.Errorf("Readings[0].Status = %q, want %q", got.Readings[0].Status, model.StatusPending)
+	}
 }
 
 func TestPlansForUserAreOwnedAndSortedByTitle(t *testing.T) {
@@ -38,10 +46,18 @@ func TestPlansForUserAreOwnedAndSortedByTitle(t *testing.T) {
 	createPlan(t, repo, other, "Exodus")
 
 	plans, err := repo.PlansForUser(t.Context(), user.ID)
-	require.NoError(t, err)
-	require.Len(t, plans, 2)
-	assert.Equal(t, "Genesis", plans[0].Title)
-	assert.Equal(t, "Psalms", plans[1].Title)
+	if err != nil {
+		t.Fatalf("PlansForUser: %v", err)
+	}
+	if len(plans) != 2 {
+		t.Fatalf("len(plans) = %d, want 2", len(plans))
+	}
+	if plans[0].Title != "Genesis" {
+		t.Errorf("plans[0].Title = %q, want %q", plans[0].Title, "Genesis")
+	}
+	if plans[1].Title != "Psalms" {
+		t.Errorf("plans[1].Title = %q, want %q", plans[1].Title, "Psalms")
+	}
 }
 
 func TestPlanForUserIsNotFoundForAnotherUser(t *testing.T) {
@@ -50,10 +66,12 @@ func TestPlanForUserIsNotFoundForAnotherUser(t *testing.T) {
 	other := createUser(t, repo, "other@example.com")
 	plan := createPlan(t, repo, user, "Psalms")
 
-	_, err := repo.PlanForUser(t.Context(), other.ID, plan.ID)
-	assert.ErrorIs(t, err, ErrNotFound)
-	_, err = repo.PlanWithReadings(t.Context(), other.ID, plan.ID)
-	assert.ErrorIs(t, err, ErrNotFound)
+	if _, err := repo.PlanForUser(t.Context(), other.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("PlanForUser error = %v, want ErrNotFound", err)
+	}
+	if _, err := repo.PlanWithReadings(t.Context(), other.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("PlanWithReadings error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestRenameAndDeletePlan(t *testing.T) {
@@ -63,21 +81,40 @@ func TestRenameAndDeletePlan(t *testing.T) {
 	other := createUser(t, repo, "other@example.com")
 	plan := createPlan(t, repo, user, "Psalms")
 
-	assert.ErrorIs(t, repo.RenamePlan(ctx, other.ID, plan.ID, "Mine"), ErrNotFound)
-	require.NoError(t, repo.RenamePlan(ctx, user.ID, plan.ID, "Proverbs"))
+	if err := repo.RenamePlan(ctx, other.ID, plan.ID, "Mine"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("RenamePlan by another user error = %v, want ErrNotFound", err)
+	}
+	if err := repo.RenamePlan(ctx, user.ID, plan.ID, "Proverbs"); err != nil {
+		t.Fatalf("RenamePlan: %v", err)
+	}
 	got, err := repo.PlanForUser(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Proverbs", got.Title)
+	if err != nil {
+		t.Fatalf("PlanForUser: %v", err)
+	}
+	if got.Title != "Proverbs" {
+		t.Errorf("Title = %q, want %q", got.Title, "Proverbs")
+	}
 
-	assert.ErrorIs(t, repo.DeletePlan(ctx, other.ID, plan.ID), ErrNotFound)
-	require.NoError(t, repo.DeletePlan(ctx, user.ID, plan.ID))
-	_, err = repo.PlanForUser(ctx, user.ID, plan.ID)
-	assert.ErrorIs(t, err, ErrNotFound)
-	assert.ErrorIs(t, repo.DeletePlan(ctx, user.ID, plan.ID), ErrNotFound, "a deleted plan cannot be deleted again")
+	if err := repo.DeletePlan(ctx, other.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeletePlan by another user error = %v, want ErrNotFound", err)
+	}
+	if err := repo.DeletePlan(ctx, user.ID, plan.ID); err != nil {
+		t.Fatalf("DeletePlan: %v", err)
+	}
+	if _, err := repo.PlanForUser(ctx, user.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("PlanForUser after delete error = %v, want ErrNotFound", err)
+	}
+	if err := repo.DeletePlan(ctx, user.ID, plan.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a deleted plan cannot be deleted again: error = %v, want ErrNotFound", err)
+	}
 
 	owner, err := repo.UserByID(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Empty(t, owner.Plans, "deleted plans are not preloaded")
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if len(owner.Plans) != 0 {
+		t.Errorf("deleted plans are not preloaded: got %d plans", len(owner.Plans))
+	}
 }
 
 func TestFinishAndFailPlanImport(t *testing.T) {
@@ -85,21 +122,41 @@ func TestFinishAndFailPlanImport(t *testing.T) {
 	ctx := t.Context()
 	user := createUser(t, repo, "reader@example.com")
 	plan := &model.Plan{Title: "Upload", UserID: user.ID, Status: "processing"}
-	require.NoError(t, repo.CreatePlan(ctx, plan, nil))
+	if err := repo.CreatePlan(ctx, plan, nil); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
 
 	readings := []model.Reading{{Content: "Genesis 1", Date: time.Now(), DateType: model.DateTypeDay}}
-	require.NoError(t, repo.FinishPlanImport(ctx, plan.ID, readings))
+	if err := repo.FinishPlanImport(ctx, plan.ID, readings); err != nil {
+		t.Fatalf("FinishPlanImport: %v", err)
+	}
 	got, err := repo.PlanWithReadings(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "active", got.Status)
-	assert.Len(t, got.Readings, 1)
+	if err != nil {
+		t.Fatalf("PlanWithReadings: %v", err)
+	}
+	if got.Status != "active" {
+		t.Errorf("Status = %q, want %q", got.Status, "active")
+	}
+	if len(got.Readings) != 1 {
+		t.Errorf("len(Readings) = %d, want 1", len(got.Readings))
+	}
 
-	require.NoError(t, repo.FailPlanImport(ctx, plan.ID, "bad CSV"))
+	if err := repo.FailPlanImport(ctx, plan.ID, "bad CSV"); err != nil {
+		t.Fatalf("FailPlanImport: %v", err)
+	}
 	got, err = repo.PlanForUser(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "failed", got.Status)
-	assert.Equal(t, "bad CSV", got.ErrorMessage)
-	assert.Equal(t, "Upload", got.Title)
+	if err != nil {
+		t.Fatalf("PlanForUser: %v", err)
+	}
+	if got.Status != "failed" {
+		t.Errorf("Status = %q, want %q", got.Status, "failed")
+	}
+	if got.ErrorMessage != "bad CSV" {
+		t.Errorf("ErrorMessage = %q, want %q", got.ErrorMessage, "bad CSV")
+	}
+	if got.Title != "Upload" {
+		t.Errorf("Title = %q, want %q", got.Title, "Upload")
+	}
 }
 
 func TestEditPlanUpdatesCreatesAndDeletesReadings(t *testing.T) {
@@ -112,21 +169,37 @@ func TestEditPlanUpdatesCreatesAndDeletesReadings(t *testing.T) {
 
 	keep.Content = "Psalm 1 (edited)"
 	keep.DateType = model.DateTypeWeek
-	require.NoError(t, repo.EditPlan(ctx, plan.ID, PlanEdit{
+	if err := repo.EditPlan(ctx, plan.ID, PlanEdit{
 		Title:  "Psalms, edited",
 		Update: []model.Reading{*keep},
 		Create: []model.Reading{{Content: "Psalm 3", Date: time.Now(), DateType: model.DateTypeDay}},
 		Delete: []uint{drop.ID},
-	}))
+	}); err != nil {
+		t.Fatalf("EditPlan: %v", err)
+	}
 
 	got, err := repo.PlanWithReadings(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "Psalms, edited", got.Title)
-	require.Len(t, got.Readings, 2)
-	assert.Equal(t, keep.ID, got.Readings[0].ID)
-	assert.Equal(t, "Psalm 1 (edited)", got.Readings[0].Content)
-	assert.Equal(t, model.DateTypeWeek, got.Readings[0].DateType)
-	assert.Equal(t, "Psalm 3", got.Readings[1].Content)
+	if err != nil {
+		t.Fatalf("PlanWithReadings: %v", err)
+	}
+	if got.Title != "Psalms, edited" {
+		t.Errorf("Title = %q, want %q", got.Title, "Psalms, edited")
+	}
+	if len(got.Readings) != 2 {
+		t.Fatalf("len(Readings) = %d, want 2", len(got.Readings))
+	}
+	if got.Readings[0].ID != keep.ID {
+		t.Errorf("Readings[0].ID = %d, want %d", got.Readings[0].ID, keep.ID)
+	}
+	if got.Readings[0].Content != "Psalm 1 (edited)" {
+		t.Errorf("Readings[0].Content = %q, want %q", got.Readings[0].Content, "Psalm 1 (edited)")
+	}
+	if got.Readings[0].DateType != model.DateTypeWeek {
+		t.Errorf("Readings[0].DateType = %q, want %q", got.Readings[0].DateType, model.DateTypeWeek)
+	}
+	if got.Readings[1].Content != "Psalm 3" {
+		t.Errorf("Readings[1].Content = %q, want %q", got.Readings[1].Content, "Psalm 3")
+	}
 }
 
 func TestDeleteReading(t *testing.T) {
@@ -137,13 +210,23 @@ func TestDeleteReading(t *testing.T) {
 	other := createPlan(t, repo, user, "Proverbs")
 	reading := createReading(t, repo, plan, "Psalm 1", time.Now())
 
-	assert.ErrorIs(t, repo.DeleteReading(ctx, other.ID, reading.ID), ErrNotFound)
-	require.NoError(t, repo.DeleteReading(ctx, plan.ID, reading.ID))
-	assert.ErrorIs(t, repo.DeleteReading(ctx, plan.ID, reading.ID), ErrNotFound)
+	if err := repo.DeleteReading(ctx, other.ID, reading.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteReading from another plan error = %v, want ErrNotFound", err)
+	}
+	if err := repo.DeleteReading(ctx, plan.ID, reading.ID); err != nil {
+		t.Fatalf("DeleteReading: %v", err)
+	}
+	if err := repo.DeleteReading(ctx, plan.ID, reading.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("DeleteReading again error = %v, want ErrNotFound", err)
+	}
 
 	got, err := repo.PlanWithReadings(ctx, user.ID, plan.ID)
-	require.NoError(t, err)
-	assert.Empty(t, got.Readings)
+	if err != nil {
+		t.Fatalf("PlanWithReadings: %v", err)
+	}
+	if len(got.Readings) != 0 {
+		t.Errorf("len(Readings) = %d, want 0", len(got.Readings))
+	}
 }
 
 func TestReadingStatusChanges(t *testing.T) {
@@ -154,25 +237,55 @@ func TestReadingStatusChanges(t *testing.T) {
 	plan := createPlan(t, repo, user, "Psalms")
 	reading := createReading(t, repo, plan, "Psalm 1", time.Now())
 
-	assert.ErrorIs(t, repo.CompleteReading(ctx, other.ID, reading.ID), ErrNotFound)
-	assert.ErrorIs(t, repo.CompleteReading(ctx, user.ID, 9999), ErrNotFound)
+	if err := repo.CompleteReading(ctx, other.ID, reading.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("CompleteReading by another user error = %v, want ErrNotFound", err)
+	}
+	if err := repo.CompleteReading(ctx, user.ID, 9999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("CompleteReading(9999) error = %v, want ErrNotFound", err)
+	}
 
-	require.NoError(t, repo.CompleteReading(ctx, user.ID, reading.ID))
+	if err := repo.CompleteReading(ctx, user.ID, reading.ID); err != nil {
+		t.Fatalf("CompleteReading: %v", err)
+	}
 	completed, err := repo.CompletedReadings(ctx, user.ID)
-	require.NoError(t, err)
-	require.Len(t, completed, 1)
-	assert.NotNil(t, completed[0].CompletedAt)
-	assert.Equal(t, "Psalms", completed[0].Plan.Title)
+	if err != nil {
+		t.Fatalf("CompletedReadings: %v", err)
+	}
+	if len(completed) != 1 {
+		t.Fatalf("len(completed) = %d, want 1", len(completed))
+	}
+	if completed[0].CompletedAt == nil {
+		t.Error("CompletedAt = nil, want it set")
+	}
+	if completed[0].Plan.Title != "Psalms" {
+		t.Errorf("Plan.Title = %q, want %q", completed[0].Plan.Title, "Psalms")
+	}
 
-	require.NoError(t, repo.UncompleteReading(ctx, user.ID, reading.ID))
+	if err := repo.UncompleteReading(ctx, user.ID, reading.ID); err != nil {
+		t.Fatalf("UncompleteReading: %v", err)
+	}
 	completed, err = repo.CompletedReadings(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Empty(t, completed)
+	if err != nil {
+		t.Fatalf("CompletedReadings: %v", err)
+	}
+	if len(completed) != 0 {
+		t.Errorf("len(completed) = %d, want 0", len(completed))
+	}
 
-	require.NoError(t, repo.UpdateReadingContent(ctx, user.ID, reading.ID, "Psalm 1:1"))
+	if err := repo.UpdateReadingContent(ctx, user.ID, reading.ID, "Psalm 1:1"); err != nil {
+		t.Fatalf("UpdateReadingContent: %v", err)
+	}
 	unfinished, err := repo.UnfinishedReadings(ctx, user.ID)
-	require.NoError(t, err)
-	require.Len(t, unfinished, 1)
-	assert.Equal(t, "Psalm 1:1", unfinished[0].Content)
-	assert.Nil(t, unfinished[0].CompletedAt)
+	if err != nil {
+		t.Fatalf("UnfinishedReadings: %v", err)
+	}
+	if len(unfinished) != 1 {
+		t.Fatalf("len(unfinished) = %d, want 1", len(unfinished))
+	}
+	if unfinished[0].Content != "Psalm 1:1" {
+		t.Errorf("Content = %q, want %q", unfinished[0].Content, "Psalm 1:1")
+	}
+	if unfinished[0].CompletedAt != nil {
+		t.Errorf("CompletedAt = %v, want nil", unfinished[0].CompletedAt)
+	}
 }

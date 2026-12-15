@@ -28,9 +28,6 @@ The lint configs (`.golangci.yml`, `frontend/eslint.config.js`) and
 
 ## Deviations from app-base
 
-- **Tests use testify.** `.golangci.yml` exempts `github.com/stretchr/testify`
-  from depguard in `_test.go` files until the tests are converted to stdlib
-  `testing`. Write new tests with stdlib `testing`.
 - **Service worker outside Vite.** `internal/static/serviceWorker.js` is
   embedded by `sw.go` and served at `/serviceWorker.js` (root scope for push
   notifications). The Dagger Go source filter drops non-Go files, so

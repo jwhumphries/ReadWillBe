@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	mw "github.com/jwhumphries/readwillbe/internal/middleware"
 	"github.com/jwhumphries/readwillbe/internal/model"
@@ -48,15 +46,25 @@ func TestPushResubscribeAfterUnsubscribe(t *testing.T) {
 	e := newPushTestServer(t, repo, user)
 
 	rec := postJSON(e, "/api/push/subscribe", pushSubscribeBody)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 	rec = postJSON(e, "/api/push/unsubscribe", `{"endpoint":"https://push.example/a"}`)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 	rec = postJSON(e, "/api/push/subscribe", pushSubscribeBody)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 
 	count, err := repo.SubscriptionCount(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Errorf("SubscriptionCount = %d, want 1", count)
+	}
 }
 
 func TestPushSubscribeTakesOverAnotherUsersEndpoint(t *testing.T) {
@@ -65,13 +73,21 @@ func TestPushSubscribeTakesOverAnotherUsersEndpoint(t *testing.T) {
 	second := createTestUser(t, repo, "second@example.com", "password123")
 
 	rec := postJSON(newPushTestServer(t, repo, first), "/api/push/subscribe", pushSubscribeBody)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 	rec = postJSON(newPushTestServer(t, repo, second), "/api/push/subscribe", pushSubscribeBody)
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 
 	for user, want := range map[*model.User]int64{first: 0, second: 1} {
 		count, err := repo.SubscriptionCount(t.Context(), user.ID)
-		require.NoError(t, err)
-		assert.Equal(t, want, count, user.Email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if count != want {
+			t.Errorf("%s: SubscriptionCount = %d, want %d", user.Email, count, want)
+		}
 	}
 }

@@ -1,11 +1,9 @@
 package repository
 
 import (
+	"errors"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
 )
@@ -28,18 +26,30 @@ func TestGetDashboardReadings(t *testing.T) {
 	repo.db.Save(completedReading)
 
 	readings, err := repo.DashboardReadings(t.Context(), user.ID)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("DashboardReadings: %v", err)
+	}
 
-	assert.Len(t, readings, 2)
+	if len(readings) != 2 {
+		t.Errorf("len(readings) = %d, want 2", len(readings))
+	}
 
 	ids := make(map[uint]bool)
 	for _, r := range readings {
 		ids[r.ID] = true
 	}
-	assert.True(t, ids[pastReading.ID], "Past reading should be included")
-	assert.True(t, ids[todayReading.ID], "Today reading should be included")
-	assert.False(t, ids[futureReading.ID], "Future reading should be excluded")
-	assert.False(t, ids[completedReading.ID], "Completed reading should be excluded")
+	if !ids[pastReading.ID] {
+		t.Error("Past reading should be included")
+	}
+	if !ids[todayReading.ID] {
+		t.Error("Today reading should be included")
+	}
+	if ids[futureReading.ID] {
+		t.Error("Future reading should be excluded")
+	}
+	if ids[completedReading.ID] {
+		t.Error("Completed reading should be excluded")
+	}
 }
 
 func TestGetActiveReadingsCount(t *testing.T) {
@@ -62,8 +72,12 @@ func TestGetActiveReadingsCount(t *testing.T) {
 	createReading(t, repo, plan, "Future", now.AddDate(0, 0, 2))
 
 	count, err := repo.ActiveReadingsCount(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2), count)
+	if err != nil {
+		t.Fatalf("ActiveReadingsCount: %v", err)
+	}
+	if count != 2 {
+		t.Errorf("ActiveReadingsCount = %d, want 2", count)
+	}
 }
 
 func TestGetActiveReadings(t *testing.T) {
@@ -77,13 +91,21 @@ func TestGetActiveReadings(t *testing.T) {
 	createReading(t, repo, plan, "Past", now.AddDate(0, 0, -2))
 
 	readings, err := repo.ActiveReadings(t.Context(), user.ID, 0)
-	require.NoError(t, err)
-	assert.Len(t, readings, 2)
+	if err != nil {
+		t.Fatalf("ActiveReadings: %v", err)
+	}
+	if len(readings) != 2 {
+		t.Errorf("len(ActiveReadings) = %d, want 2", len(readings))
+	}
 
 	// Test limit
 	readingsLimit, err := repo.ActiveReadings(t.Context(), user.ID, 1)
-	require.NoError(t, err)
-	assert.Len(t, readingsLimit, 1)
+	if err != nil {
+		t.Fatalf("ActiveReadings(limit 1): %v", err)
+	}
+	if len(readingsLimit) != 1 {
+		t.Errorf("len(ActiveReadings(limit 1)) = %d, want 1", len(readingsLimit))
+	}
 }
 
 func TestGetWeeklyCompletedReadingsCount(t *testing.T) {
@@ -112,8 +134,12 @@ func TestGetWeeklyCompletedReadingsCount(t *testing.T) {
 	createReading(t, repo, plan, "Pending", now)
 
 	count, err := repo.WeeklyCompletedCount(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), count)
+	if err != nil {
+		t.Fatalf("WeeklyCompletedCount: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("WeeklyCompletedCount = %d, want 1", count)
+	}
 }
 
 func TestGetMonthlyCompletedReadingsCount(t *testing.T) {
@@ -141,33 +167,37 @@ func TestGetMonthlyCompletedReadingsCount(t *testing.T) {
 	createReading(t, repo, plan, "Pending", now)
 
 	count, err := repo.MonthlyCompletedCount(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), count)
+	if err != nil {
+		t.Fatalf("MonthlyCompletedCount: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("MonthlyCompletedCount = %d, want 1", count)
+	}
 }
 
 func TestDateHelpers(t *testing.T) {
 	// Fixed date: Monday Jan 1 2024
 	fixedDate := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
 
-	startDay := getStartOfDay(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), startDay)
-
-	endDay := getEndOfDay(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 1, 23, 59, 59, 999999999, time.UTC), endDay)
-
-	// Jan 1 2024 is Monday. Start of week is Jan 1.
-	startWeek := getStartOfWeek(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), startWeek)
-
-	// End of week is Sunday Jan 7.
-	endWeek := getEndOfWeek(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 7, 23, 59, 59, 999999999, time.UTC), endWeek)
-
-	startMonth := getStartOfMonth(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), startMonth)
-
-	endMonth := getEndOfMonth(fixedDate)
-	assert.Equal(t, time.Date(2024, 1, 31, 23, 59, 59, 999999999, time.UTC), endMonth)
+	tests := []struct {
+		name string
+		got  time.Time
+		want time.Time
+	}{
+		{"getStartOfDay", getStartOfDay(fixedDate), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"getEndOfDay", getEndOfDay(fixedDate), time.Date(2024, 1, 1, 23, 59, 59, 999999999, time.UTC)},
+		// Jan 1 2024 is Monday. Start of week is Jan 1.
+		{"getStartOfWeek", getStartOfWeek(fixedDate), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+		// End of week is Sunday Jan 7.
+		{"getEndOfWeek", getEndOfWeek(fixedDate), time.Date(2024, 1, 7, 23, 59, 59, 999999999, time.UTC)},
+		{"getStartOfMonth", getStartOfMonth(fixedDate), time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)},
+		{"getEndOfMonth", getEndOfMonth(fixedDate), time.Date(2024, 1, 31, 23, 59, 59, 999999999, time.UTC)},
+	}
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s = %v, want %v", tt.name, tt.got, tt.want)
+		}
+	}
 }
 
 // A deleted plan's readings must drop out of every reading query, not only
@@ -179,36 +209,70 @@ func TestReadingsOfDeletedPlansAreExcluded(t *testing.T) {
 	plan := createPlan(t, repo, user, "Deleted")
 	pending := createReading(t, repo, plan, "Pending", time.Now())
 	done := createReading(t, repo, plan, "Done", time.Now())
-	require.NoError(t, repo.CompleteReading(ctx, user.ID, done.ID))
-	require.NoError(t, repo.DeletePlan(ctx, user.ID, plan.ID))
+	if err := repo.CompleteReading(ctx, user.ID, done.ID); err != nil {
+		t.Fatalf("CompleteReading: %v", err)
+	}
+	if err := repo.DeletePlan(ctx, user.ID, plan.ID); err != nil {
+		t.Fatalf("DeletePlan: %v", err)
+	}
 
 	dashboard, err := repo.DashboardReadings(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Empty(t, dashboard)
+	if err != nil {
+		t.Fatalf("DashboardReadings: %v", err)
+	}
+	if len(dashboard) != 0 {
+		t.Errorf("len(DashboardReadings) = %d, want 0", len(dashboard))
+	}
 
 	active, err := repo.ActiveReadings(ctx, user.ID, 0)
-	require.NoError(t, err)
-	assert.Empty(t, active)
+	if err != nil {
+		t.Fatalf("ActiveReadings: %v", err)
+	}
+	if len(active) != 0 {
+		t.Errorf("len(ActiveReadings) = %d, want 0", len(active))
+	}
 
 	activeCount, err := repo.ActiveReadingsCount(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Zero(t, activeCount)
+	if err != nil {
+		t.Fatalf("ActiveReadingsCount: %v", err)
+	}
+	if activeCount != 0 {
+		t.Errorf("ActiveReadingsCount = %d, want 0", activeCount)
+	}
 
 	unfinished, err := repo.UnfinishedReadings(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Empty(t, unfinished)
+	if err != nil {
+		t.Fatalf("UnfinishedReadings: %v", err)
+	}
+	if len(unfinished) != 0 {
+		t.Errorf("len(UnfinishedReadings) = %d, want 0", len(unfinished))
+	}
 
 	completed, err := repo.CompletedReadings(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Empty(t, completed, "history leaves out deleted plans")
+	if err != nil {
+		t.Fatalf("CompletedReadings: %v", err)
+	}
+	if len(completed) != 0 {
+		t.Errorf("history leaves out deleted plans: len(CompletedReadings) = %d, want 0", len(completed))
+	}
 
 	weekly, err := repo.WeeklyCompletedCount(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Zero(t, weekly)
+	if err != nil {
+		t.Fatalf("WeeklyCompletedCount: %v", err)
+	}
+	if weekly != 0 {
+		t.Errorf("WeeklyCompletedCount = %d, want 0", weekly)
+	}
 
 	monthly, err := repo.MonthlyCompletedCount(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Zero(t, monthly)
+	if err != nil {
+		t.Fatalf("MonthlyCompletedCount: %v", err)
+	}
+	if monthly != 0 {
+		t.Errorf("MonthlyCompletedCount = %d, want 0", monthly)
+	}
 
-	assert.ErrorIs(t, repo.CompleteReading(ctx, user.ID, pending.ID), ErrNotFound)
+	if err := repo.CompleteReading(ctx, user.ID, pending.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("CompleteReading on a deleted plan error = %v, want ErrNotFound", err)
+	}
 }

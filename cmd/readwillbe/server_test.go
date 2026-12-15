@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/spf13/afero"
-	"github.com/stretchr/testify/assert"
 
 	"github.com/jwhumphries/readwillbe/internal/cache"
 	"github.com/jwhumphries/readwillbe/internal/config"
@@ -99,7 +99,9 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"PUT /api/plans/draft",
 		"PUT /plans/draft/reading/:id",
 	}
-	assert.Equal(t, want, got)
+	if !slices.Equal(got, want) {
+		t.Errorf("routes = %q, want %q", got, want)
+	}
 }
 
 func TestNewServer_SignUpRoutesFollowConfig(t *testing.T) {
@@ -108,7 +110,9 @@ func TestNewServer_SignUpRoutesFollowConfig(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/auth/sign-up", nil)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusNotFound, rec.Code)
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
 }
 
 func TestNewServer_UnauthenticatedDashboardRedirects(t *testing.T) {
@@ -117,8 +121,12 @@ func TestNewServer_UnauthenticatedDashboardRedirects(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusFound, rec.Code)
-	assert.Equal(t, "/auth/sign-in", rec.Header().Get("Location"))
+	if rec.Code != http.StatusFound {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusFound)
+	}
+	if got := rec.Header().Get("Location"); got != "/auth/sign-in" {
+		t.Errorf("Location = %q, want %q", got, "/auth/sign-in")
+	}
 }
 
 func TestNewServer_ServesBuiltAssetsAndServiceWorker(t *testing.T) {
@@ -130,8 +138,12 @@ func TestNewServer_ServesBuiltAssetsAndServiceWorker(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		assert.Equal(t, http.StatusOK, rec.Code, path)
-		assert.Equal(t, want, rec.Header().Get("Cache-Control"), path)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status = %d, want %d", path, rec.Code, http.StatusOK)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control = %q, want %q", path, got, want)
+		}
 	}
 }
 
@@ -164,7 +176,9 @@ func TestNewServer_CSRFUsesSecFetchSite(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, req)
-			assert.Equal(t, tc.want, rec.Code)
+			if rec.Code != tc.want {
+				t.Errorf("status = %d, want %d", rec.Code, tc.want)
+			}
 		})
 	}
 }
@@ -176,11 +190,20 @@ func TestNewServer_CSRFFallbackCookieIsHTTPOnlyLax(t *testing.T) {
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/auth/sign-in", nil))
 
 	cookies := rec.Result().Cookies()
-	if assert.Len(t, cookies, 1) {
-		assert.Equal(t, "_csrf", cookies[0].Name)
-		assert.True(t, cookies[0].HttpOnly)
-		assert.True(t, cookies[0].Secure)
-		assert.Equal(t, http.SameSiteLaxMode, cookies[0].SameSite)
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %v, want exactly one", cookies)
+	}
+	if cookies[0].Name != "_csrf" {
+		t.Errorf("Name = %q, want %q", cookies[0].Name, "_csrf")
+	}
+	if !cookies[0].HttpOnly {
+		t.Error("HttpOnly = false, want true")
+	}
+	if !cookies[0].Secure {
+		t.Error("Secure = false, want true")
+	}
+	if cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Errorf("SameSite = %v, want %v", cookies[0].SameSite, http.SameSiteLaxMode)
 	}
 }
 
@@ -192,6 +215,10 @@ func TestNewServer_SameOriginRequestsGetNoCSRFCookie(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Empty(t, rec.Result().Cookies())
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+		t.Errorf("cookies = %v, want none", cookies)
+	}
 }

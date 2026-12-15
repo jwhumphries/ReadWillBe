@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"mime/multipart"
@@ -21,14 +22,14 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/spf13/afero"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
 	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo
 }
@@ -58,9 +59,15 @@ func uploadCSV(t *testing.T, repo *repository.Repo, user model.User, title, csvC
 
 	var wg sync.WaitGroup
 	api := &API{FS: afero.NewMemMapFs(), Repo: repo, Jobs: NewJobs(jobsCtx, &wg)}
-	require.NoError(t, api.CreatePlan(c))
-	assert.Equal(t, http.StatusFound, rec.Code)
-	assert.Equal(t, "/plans", rec.Header().Get("Location"))
+	if err := api.CreatePlan(c); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
+	if rec.Code != http.StatusFound {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusFound)
+	}
+	if got := rec.Header().Get("Location"); got != "/plans" {
+		t.Errorf("Location = %q, want %q", got, "/plans")
+	}
 
 	wg.Wait()
 	return planTitled(t, repo, &user, title)
@@ -69,7 +76,9 @@ func uploadCSV(t *testing.T, repo *repository.Repo, user model.User, title, csvC
 func createUploader(t *testing.T, repo *repository.Repo) model.User {
 	t.Helper()
 	user := model.User{Email: "test@example.com", Name: "Test User"}
-	require.NoError(t, repo.CreateUser(t.Context(), &user))
+	if err := repo.CreateUser(t.Context(), &user); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
 	return user
 }
 
@@ -81,8 +90,12 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 2025-01-01,Genesis 1
 2025-01-02,Genesis 2`, false)
 
-	assert.Equal(t, "active", plan.Status)
-	assert.Len(t, plan.Readings, 2)
+	if plan.Status != "active" {
+		t.Errorf("Status = %q, want %q (error %q)", plan.Status, "active", plan.ErrorMessage)
+	}
+	if len(plan.Readings) != 2 {
+		t.Errorf("len(Readings) = %d, want 2", len(plan.Readings))
+	}
 }
 
 func TestCreatePlan_BackgroundProcessingFailure(t *testing.T) {
@@ -92,8 +105,12 @@ func TestCreatePlan_BackgroundProcessingFailure(t *testing.T) {
 	plan := uploadCSV(t, repo, user, "Failed Plan", `date,reading
 invalid-row`, false)
 
-	assert.Equal(t, "failed", plan.Status)
-	assert.Contains(t, plan.ErrorMessage, "reading CSV")
+	if plan.Status != "failed" {
+		t.Errorf("Status = %q, want %q", plan.Status, "failed")
+	}
+	if !strings.Contains(plan.ErrorMessage, "reading CSV") {
+		t.Errorf("ErrorMessage = %q, want it to contain %q", plan.ErrorMessage, "reading CSV")
+	}
 }
 
 // An import cut short by shutdown must not leave the plan processing forever.
@@ -103,9 +120,15 @@ func TestCreatePlan_ImportInterruptedByShutdownFails(t *testing.T) {
 	plan := uploadCSV(t, repo, user, "Interrupted Plan", `date,reading
 2025-01-01,Genesis 1`, true)
 
-	assert.Equal(t, "failed", plan.Status)
-	assert.Contains(t, plan.ErrorMessage, "interrupted")
-	assert.Empty(t, plan.Readings)
+	if plan.Status != "failed" {
+		t.Errorf("Status = %q, want %q", plan.Status, "failed")
+	}
+	if !strings.Contains(plan.ErrorMessage, "interrupted") {
+		t.Errorf("ErrorMessage = %q, want it to contain %q", plan.ErrorMessage, "interrupted")
+	}
+	if len(plan.Readings) != 0 {
+		t.Errorf("len(Readings) = %d, want 0", len(plan.Readings))
+	}
 }
 
 func TestUserCache(t *testing.T) {
@@ -120,17 +143,23 @@ func TestUserCache(t *testing.T) {
 
 	// Get Hit
 	got, found := cache.Get(1)
-	assert.True(t, found)
-	assert.Equal(t, user.Email, got.Email)
+	if !found {
+		t.Error("Get(1) found = false, want true")
+	}
+	if got.Email != user.Email {
+		t.Errorf("Email = %q, want %q", got.Email, user.Email)
+	}
 
 	// Get Miss (wrong ID)
-	_, found = cache.Get(2)
-	assert.False(t, found)
+	if _, found = cache.Get(2); found {
+		t.Error("Get(2) found = true, want false")
+	}
 
 	// Expiration
 	time.Sleep(150 * time.Millisecond)
-	_, found = cache.Get(1)
-	assert.False(t, found, "Should have expired")
+	if _, found = cache.Get(1); found {
+		t.Error("Should have expired")
+	}
 }
 
 func TestDeletePlan(t *testing.T) {
@@ -152,8 +181,9 @@ func TestDeletePlan(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		_, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
-		assert.ErrorIs(t, err, repository.ErrNotFound)
+		if _, err := repo.PlanForUser(t.Context(), user.ID, plan.ID); !errors.Is(err, repository.ErrNotFound) {
+			t.Errorf("PlanForUser after delete error = %v, want ErrNotFound", err)
+		}
 	})
 
 	t.Run("delete non-existent plan", func(t *testing.T) {
@@ -169,7 +199,9 @@ func TestDeletePlan(t *testing.T) {
 		req := httptest.NewRequest("DELETE", "/plans/99999", nil)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, 404, rec.Code)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
 	})
 
 	t.Run("unauthenticated request", func(t *testing.T) {
@@ -179,7 +211,9 @@ func TestDeletePlan(t *testing.T) {
 		req := httptest.NewRequest("DELETE", fmt.Sprintf("/plans/%d", plan.ID), nil)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, 302, rec.Code)
+		if rec.Code != http.StatusFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusFound)
+		}
 	})
 }
 
@@ -205,8 +239,12 @@ func TestRenamePlan(t *testing.T) {
 		e.ServeHTTP(rec, req)
 
 		updated, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "New Title", updated.Title)
+		if err != nil {
+			t.Fatalf("PlanForUser: %v", err)
+		}
+		if updated.Title != "New Title" {
+			t.Errorf("Title = %q, want %q", updated.Title, "New Title")
+		}
 	})
 
 	t.Run("rename with empty title", func(t *testing.T) {
@@ -224,7 +262,9 @@ func TestRenamePlan(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, 400, rec.Code)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+		}
 	})
 
 	t.Run("rename non-existent plan", func(t *testing.T) {
@@ -242,7 +282,9 @@ func TestRenamePlan(t *testing.T) {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, 404, rec.Code)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusNotFound)
+		}
 	})
 }
 
@@ -256,7 +298,9 @@ func TestEditPlan(t *testing.T) {
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-01"), DateType: model.DateTypeDay, Content: "Reading 1", Status: model.StatusPending},
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-02"), DateType: model.DateTypeDay, Content: "Reading 2", Status: model.StatusPending},
 	}
-	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
+	if err := repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}); err != nil {
+		t.Fatalf("EditPlan: %v", err)
+	}
 
 	t.Run("successfully update plan", func(t *testing.T) {
 		e := echo.New()
@@ -287,15 +331,25 @@ func TestEditPlan(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		assert.Equal(t, http.StatusFound, rec.Code)
-		assert.Equal(t, "/plans", rec.Header().Get("Location"))
+		if rec.Code != http.StatusFound {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusFound)
+		}
+		if got := rec.Header().Get("Location"); got != "/plans" {
+			t.Errorf("Location = %q, want %q", got, "/plans")
+		}
 
 		// Verify updates in DB
 		updatedPlan, err := repo.PlanWithReadings(t.Context(), user.ID, plan.ID)
-		require.NoError(t, err)
+		if err != nil {
+			t.Fatalf("PlanWithReadings: %v", err)
+		}
 
-		assert.Equal(t, "Updated Title", updatedPlan.Title)
-		assert.Len(t, updatedPlan.Readings, 2)
+		if updatedPlan.Title != "Updated Title" {
+			t.Errorf("Title = %q, want %q", updatedPlan.Title, "Updated Title")
+		}
+		if len(updatedPlan.Readings) != 2 {
+			t.Errorf("len(Readings) = %d, want 2", len(updatedPlan.Readings))
+		}
 
 		// Verify readings
 		foundUpdated := false
@@ -303,20 +357,32 @@ func TestEditPlan(t *testing.T) {
 
 		for _, r := range updatedPlan.Readings {
 			if r.ID == readings[0].ID {
-				assert.Equal(t, "Updated Reading 1", r.Content)
-				assert.Equal(t, model.DateTypeDay, r.DateType, "DateType should be preserved on update")
+				if r.Content != "Updated Reading 1" {
+					t.Errorf("Content = %q, want %q", r.Content, "Updated Reading 1")
+				}
+				if r.DateType != model.DateTypeDay {
+					t.Errorf("DateType should be preserved on update: got %q, want %q", r.DateType, model.DateTypeDay)
+				}
 				foundUpdated = true
 			} else if r.Content == "Reading 3" {
-				assert.Equal(t, "2025-01-03", r.Date.Format("2006-01-02"))
-				assert.Equal(t, model.DateTypeDay, r.DateType, "DateType should be set on new reading")
+				if got := r.Date.Format("2006-01-02"); got != "2025-01-03" {
+					t.Errorf("Date = %s, want 2025-01-03", got)
+				}
+				if r.DateType != model.DateTypeDay {
+					t.Errorf("DateType should be set on new reading: got %q, want %q", r.DateType, model.DateTypeDay)
+				}
 				foundNew = true
 			} else if r.ID == readings[1].ID {
-				assert.Fail(t, "Reading 2 should have been deleted")
+				t.Error("Reading 2 should have been deleted")
 			}
 		}
 
-		assert.True(t, foundUpdated, "Existing reading was not updated")
-		assert.True(t, foundNew, "New reading was not created")
+		if !foundUpdated {
+			t.Error("Existing reading was not updated")
+		}
+		if !foundNew {
+			t.Error("New reading was not created")
+		}
 	})
 
 	t.Run("invalid readings JSON", func(t *testing.T) {
@@ -337,7 +403,9 @@ func TestEditPlan(t *testing.T) {
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, 422, rec.Code)
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusUnprocessableEntity)
+		}
 	})
 }
 
@@ -351,7 +419,7 @@ func timeMustParse(value string) time.Time {
 }
 
 // planTitled returns user's plan with the given title, or a zero plan. It
-// does not fail the test, so it is safe inside assert.Eventually.
+// does not fail the test, so it is safe to call while polling.
 func planTitled(t *testing.T, repo *repository.Repo, user *model.User, title string) model.Plan {
 	t.Helper()
 	plans, err := repo.PlansForUser(t.Context(), user.ID)

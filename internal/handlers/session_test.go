@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,8 +11,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/cache"
 	"github.com/jwhumphries/readwillbe/internal/config"
@@ -82,9 +81,14 @@ func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 
 func (a *sessionApp) signIn(email, password string) *http.Cookie {
 	rec := a.do(http.MethodPost, "/auth/sign-in", url.Values{"email": {email}, "password": {password}}, nil)
-	require.Equal(a.t, http.StatusFound, rec.Code)
+	a.t.Helper()
+	if rec.Code != http.StatusFound {
+		a.t.Fatalf("sign-in status = %d, want %d (body %q)", rec.Code, http.StatusFound, rec.Body.String())
+	}
 	cookie := sessionCookie(rec)
-	require.NotNil(a.t, cookie)
+	if cookie == nil {
+		a.t.Fatal("sign-in set no session cookie")
+	}
 	return cookie
 }
 
@@ -95,11 +99,17 @@ func TestSessionCookieSecureFollowsConfig(t *testing.T) {
 			createTestUser(t, app.repo, "me@example.com", "correctpassword123")
 
 			cookie := app.signIn("me@example.com", "correctpassword123")
-			assert.Equal(t, secure, cookie.Secure, "sign-in cookie")
+			if cookie.Secure != secure {
+				t.Errorf("sign-in cookie Secure = %t, want %t", cookie.Secure, secure)
+			}
 
 			cleared := sessionCookie(app.do(http.MethodPost, "/auth/sign-out", nil, cookie))
-			require.NotNil(t, cleared)
-			assert.Equal(t, secure, cleared.Secure, "sign-out cookie")
+			if cleared == nil {
+				t.Fatal("sign-out set no session cookie")
+			}
+			if cleared.Secure != secure {
+				t.Errorf("sign-out cookie Secure = %t, want %t", cleared.Secure, secure)
+			}
 		})
 	}
 }
@@ -109,24 +119,36 @@ func TestSignInSetsDatabaseSessionCookie(t *testing.T) {
 	createTestUser(t, app.repo, "me@example.com", "correctpassword123")
 
 	cookie := app.signIn("me@example.com", "correctpassword123")
-	assert.True(t, cookie.HttpOnly)
-	assert.Equal(t, http.SameSiteLaxMode, cookie.SameSite)
+	if !cookie.HttpOnly {
+		t.Error("session cookie is not HttpOnly")
+	}
+	if cookie.SameSite != http.SameSiteLaxMode {
+		t.Errorf("SameSite = %v, want %v", cookie.SameSite, http.SameSiteLaxMode)
+	}
 
-	assert.NotEqual(t, cookie.Value, storedSession(t, app.repo, cookie).TokenHash, "the raw token is never stored")
+	if storedSession(t, app.repo, cookie).TokenHash == cookie.Value {
+		t.Error("the raw token is never stored")
+	}
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
-	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "me@example.com|", rec.Body.String())
+	assertStatus(t, rec, http.StatusOK)
+	if got := rec.Body.String(); got != "me@example.com|" {
+		t.Errorf("body = %q, want %q", got, "me@example.com|")
+	}
 }
 
 func TestUnknownSessionCookieIsAnonymousAndCleared(t *testing.T) {
 	app := newSessionApp(t)
 
 	rec := app.do(http.MethodGet, "/whoami", nil, &http.Cookie{Name: mw.SessionCookieName, Value: "forged"})
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assertStatus(t, rec, http.StatusUnauthorized)
 	cleared := sessionCookie(rec)
-	require.NotNil(t, cleared)
-	assert.Equal(t, -1, cleared.MaxAge)
+	if cleared == nil {
+		t.Fatal("no session cookie set")
+	}
+	if cleared.MaxAge != -1 {
+		t.Errorf("MaxAge = %d, want -1", cleared.MaxAge)
+	}
 }
 
 func TestExpiredSessionIsAnonymous(t *testing.T) {
@@ -137,24 +159,33 @@ func TestExpiredSessionIsAnonymous(t *testing.T) {
 	setSessionExpiry(t, app.repo, cookie, time.Now().Add(-time.Minute))
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assertStatus(t, rec, http.StatusUnauthorized)
 	cleared := sessionCookie(rec)
-	require.NotNil(t, cleared)
-	assert.Equal(t, -1, cleared.MaxAge, "an expired session is cleared, not renewed")
-	_, err := app.repo.SessionByToken(t.Context(), cookie.Value)
-	assert.ErrorIs(t, err, repository.ErrNotFound, "expired session is not revived")
+	if cleared == nil {
+		t.Fatal("no session cookie set")
+	}
+	if cleared.MaxAge != -1 {
+		t.Errorf("an expired session is cleared, not renewed: MaxAge = %d, want -1", cleared.MaxAge)
+	}
+	if _, err := app.repo.SessionByToken(t.Context(), cookie.Value); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("expired session is not revived: error = %v, want ErrNotFound", err)
+	}
 }
 
 func storedSession(t *testing.T, repo *repository.Repo, cookie *http.Cookie) model.Session {
 	t.Helper()
 	sess, err := repo.SessionByToken(t.Context(), cookie.Value)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return sess
 }
 
 func setSessionExpiry(t *testing.T, repo *repository.Repo, cookie *http.Cookie, expiresAt time.Time) {
 	t.Helper()
-	require.NoError(t, repo.ExtendSession(t.Context(), storedSession(t, repo, cookie).ID, expiresAt))
+	if err := repo.ExtendSession(t.Context(), storedSession(t, repo, cookie).ID, expiresAt); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSessionExpirySlidesOnUse(t *testing.T) {
@@ -165,14 +196,27 @@ func TestSessionExpirySlidesOnUse(t *testing.T) {
 	setSessionExpiry(t, app.repo, cookie, time.Now().Add(24*time.Hour))
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.WithinDuration(t, time.Now().Add(mw.SessionDuration), storedSession(t, app.repo, cookie).ExpiresAt, time.Minute)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	want := time.Now().Add(mw.SessionDuration)
+	if got := storedSession(t, app.repo, cookie).ExpiresAt; got.Sub(want).Abs() > time.Minute {
+		t.Errorf("ExpiresAt = %v, want within 1m of %v", got, want)
+	}
 
 	renewed := sessionCookie(rec)
-	require.NotNil(t, renewed, "the cookie is reissued with the new lifetime")
-	assert.Equal(t, cookie.Value, renewed.Value)
-	assert.Equal(t, int(mw.SessionDuration.Seconds()), renewed.MaxAge)
-	assert.Equal(t, http.SameSiteLaxMode, renewed.SameSite)
+	if renewed == nil {
+		t.Fatal("the cookie is reissued with the new lifetime: no session cookie set")
+	}
+	if renewed.Value != cookie.Value {
+		t.Errorf("renewed Value = %q, want %q", renewed.Value, cookie.Value)
+	}
+	if want := int(mw.SessionDuration.Seconds()); renewed.MaxAge != want {
+		t.Errorf("MaxAge = %d, want %d", renewed.MaxAge, want)
+	}
+	if renewed.SameSite != http.SameSiteLaxMode {
+		t.Errorf("SameSite = %v, want %v", renewed.SameSite, http.SameSiteLaxMode)
+	}
 }
 
 func TestRecentlyRenewedSessionIsNotWrittenAgain(t *testing.T) {
@@ -184,9 +228,15 @@ func TestRecentlyRenewedSessionIsNotWrittenAgain(t *testing.T) {
 	setSessionExpiry(t, app.repo, cookie, recent)
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.True(t, recent.Equal(storedSession(t, app.repo, cookie).ExpiresAt), "expiry untouched within SessionRenewAfter")
-	assert.Nil(t, sessionCookie(rec), "no cookie reissued within SessionRenewAfter")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if got := storedSession(t, app.repo, cookie).ExpiresAt; !recent.Equal(got) {
+		t.Errorf("expiry untouched within SessionRenewAfter: ExpiresAt = %v, want %v", got, recent)
+	}
+	if c := sessionCookie(rec); c != nil {
+		t.Errorf("no cookie reissued within SessionRenewAfter, got %v", c)
+	}
 }
 
 func TestSignOutDeletesSession(t *testing.T) {
@@ -195,14 +245,23 @@ func TestSignOutDeletesSession(t *testing.T) {
 	cookie := app.signIn("me@example.com", "correctpassword123")
 
 	rec := app.do(http.MethodPost, "/auth/sign-out", nil, cookie)
-	assert.Equal(t, http.StatusFound, rec.Code)
-	assert.Equal(t, -1, sessionCookie(rec).MaxAge)
+	assertStatus(t, rec, http.StatusFound)
+	cleared := sessionCookie(rec)
+	if cleared == nil {
+		t.Fatal("sign-out set no session cookie")
+	}
+	if cleared.MaxAge != -1 {
+		t.Errorf("MaxAge = %d, want -1", cleared.MaxAge)
+	}
 
-	_, err := app.repo.SessionByToken(t.Context(), cookie.Value)
-	assert.ErrorIs(t, err, repository.ErrNotFound)
+	if _, err := app.repo.SessionByToken(t.Context(), cookie.Value); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("SessionByToken after sign-out error = %v, want ErrNotFound", err)
+	}
 
 	rec = app.do(http.MethodGet, "/whoami", nil, cookie)
-	assert.Equal(t, http.StatusUnauthorized, rec.Code, "a copied cookie is dead after sign-out")
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("a copied cookie is dead after sign-out: status = %d, want %d", rec.Code, http.StatusUnauthorized)
+	}
 }
 
 func TestSignInReplacesExistingSession(t *testing.T) {
@@ -213,11 +272,15 @@ func TestSignInReplacesExistingSession(t *testing.T) {
 	rec := app.do(http.MethodPost, "/auth/sign-in",
 		url.Values{"email": {"me@example.com"}, "password": {"correctpassword123"}}, first)
 	second := sessionCookie(rec)
-	require.NotNil(t, second)
-	assert.NotEqual(t, first.Value, second.Value)
+	if second == nil {
+		t.Fatal("second sign-in set no session cookie")
+	}
+	if second.Value == first.Value {
+		t.Error("second sign-in reused the first session token")
+	}
 
-	assert.Equal(t, http.StatusUnauthorized, app.do(http.MethodGet, "/whoami", nil, first).Code)
-	assert.Equal(t, http.StatusOK, app.do(http.MethodGet, "/whoami", nil, second).Code)
+	assertStatus(t, app.do(http.MethodGet, "/whoami", nil, first), http.StatusUnauthorized)
+	assertStatus(t, app.do(http.MethodGet, "/whoami", nil, second), http.StatusOK)
 }
 
 func TestDraftPersistsOnSession(t *testing.T) {
@@ -226,10 +289,14 @@ func TestDraftPersistsOnSession(t *testing.T) {
 	cookie := app.signIn("me@example.com", "correctpassword123")
 
 	rec := app.do(http.MethodPost, "/plans/draft/title", url.Values{"title": {"Psalms"}}, cookie)
-	require.Equal(t, http.StatusOK, rec.Code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
+	}
 
 	rec = app.do(http.MethodGet, "/whoami", nil, cookie)
-	assert.Equal(t, "me@example.com|Psalms", rec.Body.String())
+	if got := rec.Body.String(); got != "me@example.com|Psalms" {
+		t.Errorf("body = %q, want %q", got, "me@example.com|Psalms")
+	}
 }
 
 func TestOversizedDraftIsRejected(t *testing.T) {
@@ -246,25 +313,33 @@ func TestOversizedDraftIsRejected(t *testing.T) {
 	rec := httptest.NewRecorder()
 	app.e.ServeHTTP(rec, req)
 
-	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
-	assert.Empty(t, storedSessionDraft(t, app.repo, cookie), "nothing is stored")
+	assertStatus(t, rec, http.StatusRequestEntityTooLarge)
+	if draft := storedSessionDraft(t, app.repo, cookie); draft != "" {
+		t.Errorf("nothing is stored, got draft %q", draft)
+	}
 }
 
 func storedSessionDraft(t *testing.T, repo *repository.Repo, cookie *http.Cookie) string {
 	t.Helper()
 	draft, err := repo.SessionDraft(t.Context(), storedSession(t, repo, cookie).ID)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return draft
 }
 
 func TestWrappedDraftTooLargeMapsTo413(t *testing.T) {
 	code, _ := errorStatus(fmt.Errorf("saving draft: %w", errDraftTooLarge))
-	assert.Equal(t, http.StatusRequestEntityTooLarge, code)
+	if code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want %d", code, http.StatusRequestEntityTooLarge)
+	}
 }
 
 func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
 	repo := setupTestRepo(t)
-	require.NoError(t, repo.Close())
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
 	e := echo.New()
 	e.POST("/auth/sign-out", (&API{Repo: repo, Config: config.Config{}}).SignOut)
 
@@ -273,8 +348,12 @@ func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 
-	assert.Equal(t, http.StatusFound, rec.Code)
+	assertStatus(t, rec, http.StatusFound)
 	cleared := sessionCookie(rec)
-	require.NotNil(t, cleared)
-	assert.Equal(t, -1, cleared.MaxAge)
+	if cleared == nil {
+		t.Fatal("sign-out set no session cookie")
+	}
+	if cleared.MaxAge != -1 {
+		t.Errorf("MaxAge = %d, want -1", cleared.MaxAge)
+	}
 }

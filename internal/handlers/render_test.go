@@ -6,12 +6,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 var errTemplate = errors.New("template exploded")
@@ -37,11 +36,17 @@ func TestRenderFailureIsCleanServerError(t *testing.T) {
 
 	rec := serveWithHeaders(e, http.MethodGet, "/broken", nil)
 
-	assert.Equal(t, http.StatusInternalServerError, rec.Code)
-	assert.NotContains(t, rec.Body.String(), "partial page")
-	require.Len(t, hook.AllEntries(), 1)
-	assert.Equal(t, slog.LevelError, hook.LastEntry().Level)
-	assert.ErrorIs(t, hook.LastEntry().Attrs["error"].(error), errTemplate)
+	assertStatus(t, rec, http.StatusInternalServerError)
+	if strings.Contains(rec.Body.String(), "partial page") {
+		t.Errorf("body = %q, want no partial page", rec.Body.String())
+	}
+	requireEntries(t, hook, 1)
+	if got := hook.LastEntry().Level; got != slog.LevelError {
+		t.Errorf("level = %v, want %v", got, slog.LevelError)
+	}
+	if err := loggedError(t, hook.LastEntry()); !errors.Is(err, errTemplate) {
+		t.Errorf("logged error = %v, want errTemplate", err)
+	}
 }
 
 func TestRenderWritesStatusAndBody(t *testing.T) {
@@ -49,8 +54,12 @@ func TestRenderWritesStatusAndBody(t *testing.T) {
 
 	rec := serveWithHeaders(e, http.MethodGet, "/invalid", nil)
 
-	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
-	assert.Equal(t, "<p>title is required</p>", rec.Body.String())
-	assert.Contains(t, rec.Header().Get(echo.HeaderContentType), "text/html")
-	assert.Empty(t, hook.AllEntries())
+	assertStatus(t, rec, http.StatusUnprocessableEntity)
+	if got := rec.Body.String(); got != "<p>title is required</p>" {
+		t.Errorf("body = %q, want %q", got, "<p>title is required</p>")
+	}
+	if ct := rec.Header().Get(echo.HeaderContentType); !strings.Contains(ct, "text/html") {
+		t.Errorf("Content-Type = %q, want text/html", ct)
+	}
+	assertNoEntries(t, hook)
 }

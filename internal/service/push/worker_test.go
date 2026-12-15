@@ -3,11 +3,9 @@ package push
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/config"
 	"github.com/jwhumphries/readwillbe/internal/model"
@@ -28,7 +26,9 @@ func (r *recordingEmailService) SendTestEmail(string) error { return nil }
 func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
 	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo
 }
@@ -38,7 +38,9 @@ func setupTestRepo(t *testing.T) *repository.Repo {
 func createUserWithReadingDueToday(t *testing.T, repo *repository.Repo, user *model.User) {
 	t.Helper()
 
-	require.NoError(t, repo.CreateUser(t.Context(), user))
+	if err := repo.CreateUser(t.Context(), user); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
 
 	plan := &model.Plan{Title: "Plan", UserID: user.ID, Status: "active"}
 	reading := model.Reading{
@@ -47,13 +49,17 @@ func createUserWithReadingDueToday(t *testing.T, repo *repository.Repo, user *mo
 		DateType: model.DateTypeDay,
 		Status:   model.StatusPending,
 	}
-	require.NoError(t, repo.CreatePlan(t.Context(), plan, []model.Reading{reading}))
+	if err := repo.CreatePlan(t.Context(), plan, []model.Reading{reading}); err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
 }
 
 func atClock(t *testing.T, hhmm string) time.Time {
 	t.Helper()
 	clock, err := time.ParseInLocation("15:04", hhmm, time.Local)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("parse clock %q: %v", hhmm, err)
+	}
 	now := time.Now()
 	return time.Date(now.Year(), now.Month(), now.Day(), clock.Hour(), clock.Minute(), 0, 0, time.Local)
 }
@@ -71,10 +77,14 @@ func TestProcessNotifications_SendsEmailAtEmailTime(t *testing.T) {
 	emails := &recordingEmailService{}
 
 	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, repo, emails, false, atClock(t, "07:00"))
-	assert.Empty(t, emails.digests, "the push time must not trigger the email digest")
+	if len(emails.digests) != 0 {
+		t.Errorf("the push time must not trigger the email digest: digests = %v", emails.digests)
+	}
 
 	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, repo, emails, false, atClock(t, "18:30"))
-	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
+	if want := []string{"reader@example.com"}; !slices.Equal(emails.digests, want) {
+		t.Errorf("digests = %v, want %v", emails.digests, want)
+	}
 }
 
 // A user who only uses email never set a push time, and must still be picked up.
@@ -89,7 +99,9 @@ func TestProcessNotifications_SendsEmailWithoutPushTime(t *testing.T) {
 	emails := &recordingEmailService{}
 	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, repo, emails, false, atClock(t, "06:15"))
 
-	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
+	if want := []string{"reader@example.com"}; !slices.Equal(emails.digests, want) {
+		t.Errorf("digests = %v, want %v", emails.digests, want)
+	}
 }
 
 func TestProcessNotifications_SkipsDisabledEmail(t *testing.T) {
@@ -102,7 +114,9 @@ func TestProcessNotifications_SkipsDisabledEmail(t *testing.T) {
 	emails := &recordingEmailService{}
 	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, repo, emails, false, atClock(t, "06:15"))
 
-	assert.Empty(t, emails.digests)
+	if len(emails.digests) != 0 {
+		t.Errorf("digests = %v, want none", emails.digests)
+	}
 }
 
 func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {

@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/ncruces/go-sqlite3/gormlite"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
@@ -16,22 +14,34 @@ import (
 func testRepo(t *testing.T) *Repo {
 	t.Helper()
 	repo, err := Open(":memory:", discardLogger())
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := repo.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
 	return repo
 }
 
 func TestOpenMigratesSchema(t *testing.T) {
 	repo := testRepo(t)
 	for _, table := range []string{"users", "plans", "readings", "push_subscriptions", "sessions"} {
-		assert.True(t, repo.db.Migrator().HasTable(table), table)
+		if !repo.db.Migrator().HasTable(table) {
+			t.Errorf("table %s is missing", table)
+		}
 	}
 }
 
 func TestOpenCreatesDatabaseDirectory(t *testing.T) {
 	repo, err := Open(filepath.Join(t.TempDir(), "sub", "test.db"), discardLogger())
-	require.NoError(t, err)
-	require.NoError(t, repo.Close())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 }
 
 // legacyUser is the users table as it stood before email had its own time.
@@ -49,20 +59,40 @@ func (legacyUser) TableName() string { return "users" }
 func TestOpenBackfillsEmailTimeFromNotificationTime(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "legacy.db")
 	legacy, err := gorm.Open(gormlite.Open(path), &gorm.Config{})
-	require.NoError(t, err)
-	require.NoError(t, legacy.AutoMigrate(&legacyUser{}))
-	require.NoError(t, legacy.Create(&legacyUser{Email: "reader@example.com", NotificationTime: "07:30", EmailNotificationsEnabled: true}).Error)
+	if err != nil {
+		t.Fatalf("gorm.Open: %v", err)
+	}
+	if err := legacy.AutoMigrate(&legacyUser{}); err != nil {
+		t.Fatalf("AutoMigrate: %v", err)
+	}
+	if err := legacy.Create(&legacyUser{Email: "reader@example.com", NotificationTime: "07:30", EmailNotificationsEnabled: true}).Error; err != nil {
+		t.Fatalf("Create: %v", err)
+	}
 	sqlDB, err := legacy.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
+	if err != nil {
+		t.Fatalf("DB: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("Close legacy: %v", err)
+	}
 
 	repo, err := Open(path, discardLogger())
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := repo.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
 
 	var user model.User
-	require.NoError(t, repo.db.First(&user, "email = ?", "reader@example.com").Error)
-	assert.Equal(t, "07:30", user.EmailNotificationTime)
+	if err := repo.db.First(&user, "email = ?", "reader@example.com").Error; err != nil {
+		t.Fatalf("First: %v", err)
+	}
+	if user.EmailNotificationTime != "07:30" {
+		t.Errorf("EmailNotificationTime = %q, want %q", user.EmailNotificationTime, "07:30")
+	}
 }
 
 // The backfill runs only when the column is first added; later startups must
@@ -70,18 +100,34 @@ func TestOpenBackfillsEmailTimeFromNotificationTime(t *testing.T) {
 func TestOpenDoesNotOverwriteEmailTimeOnLaterRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
 	repo, err := Open(path, discardLogger())
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
 	user := &model.User{Email: "reader@example.com", NotificationTime: "07:30", EmailNotificationTime: "18:00"}
-	require.NoError(t, repo.db.Create(user).Error)
-	require.NoError(t, repo.Close())
+	if err := repo.db.Create(user).Error; err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	repo, err = Open(path, discardLogger())
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := repo.Close(); err != nil {
+			t.Errorf("Close: %v", err)
+		}
+	})
 
 	var reloaded model.User
-	require.NoError(t, repo.db.First(&reloaded, user.ID).Error)
-	assert.Equal(t, "18:00", reloaded.EmailNotificationTime)
+	if err := repo.db.First(&reloaded, user.ID).Error; err != nil {
+		t.Fatalf("First: %v", err)
+	}
+	if reloaded.EmailNotificationTime != "18:00" {
+		t.Errorf("EmailNotificationTime = %q, want %q", reloaded.EmailNotificationTime, "18:00")
+	}
 }
 
 func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
