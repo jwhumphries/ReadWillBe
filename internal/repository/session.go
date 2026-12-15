@@ -34,6 +34,13 @@ func GetSessionByToken(db *gorm.DB, token string) (model.Session, error) {
 	return session, err
 }
 
+// ExtendSession moves an unexpired session's expiry to expiresAt.
+func ExtendSession(db *gorm.DB, sessionID uint, expiresAt time.Time) error {
+	return db.Model(&model.Session{}).
+		Where("id = ? AND expires_at > ?", sessionID, time.Now()).
+		Update("expires_at", expiresAt).Error
+}
+
 // DeleteSession removes the session for a raw token.
 func DeleteSession(db *gorm.DB, token string) error {
 	return db.Where("token_hash = ?", auth.HashToken(token)).Delete(&model.Session{}).Error

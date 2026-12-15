@@ -3,6 +3,8 @@
 package middleware
 
 import (
+	"time"
+
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
@@ -15,7 +17,9 @@ import (
 
 // UserMiddleware returns Echo middleware that resolves the session cookie to a
 // database session and its user (with a userCache fast path), and stores both
-// on the request context. Unknown or expired tokens clear the cookie.
+// on the request context. Unknown or expired tokens clear the cookie. Sessions
+// slide: once [SessionRenewAfter] has passed since the last renewal, expiry
+// moves to now+[SessionDuration] and the cookie is reissued to match.
 func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -46,6 +50,16 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) e
 					return errors.Wrap(err, "getting user by id")
 				}
 				userCache.Set(user)
+			}
+
+			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
+				expiresAt := now.Add(SessionDuration)
+				if err := repository.ExtendSession(ctxDB, sess.ID, expiresAt); err != nil {
+					logrus.Warnf("Failed to extend session %d: %v", sess.ID, err)
+				} else {
+					sess.ExpiresAt = expiresAt
+					SetSessionCookie(c, cookie.Value, cfg.IsProduction())
+				}
 			}
 
 			c.Set(sessionKey, &sess)

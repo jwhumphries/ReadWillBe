@@ -85,3 +85,23 @@ func TestDeleteUserSessions(t *testing.T) {
 	_, err = GetSessionByToken(db, other)
 	assert.NoError(t, err)
 }
+
+func TestExtendSessionMovesExpiryButNotForExpiredSessions(t *testing.T) {
+	db := setupSessionDB(t)
+	token, err := CreateSession(db, 7, time.Hour)
+	require.NoError(t, err)
+	sess, err := GetSessionByToken(db, token)
+	require.NoError(t, err)
+
+	later := time.Now().Add(48 * time.Hour)
+	require.NoError(t, ExtendSession(db, sess.ID, later))
+	got, err := GetSessionByToken(db, token)
+	require.NoError(t, err)
+	assert.WithinDuration(t, later, got.ExpiresAt, time.Second)
+
+	require.NoError(t, db.Model(&model.Session{}).Where("id = ?", sess.ID).
+		Update("expires_at", time.Now().Add(-time.Minute)).Error)
+	require.NoError(t, ExtendSession(db, sess.ID, later))
+	_, err = GetSessionByToken(db, token)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "an expired session is not revived")
+}

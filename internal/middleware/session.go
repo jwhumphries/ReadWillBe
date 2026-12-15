@@ -13,6 +13,9 @@ import (
 const (
 	SessionCookieName = "readwillbe_session"
 	SessionDuration   = 30 * 24 * time.Hour
+	// SessionRenewAfter is how long after its last renewal a session is
+	// extended again, so active use costs at most one write per hour.
+	SessionRenewAfter = time.Hour
 	UserKey           = "session-user"
 	sessionKey        = "session"
 )
@@ -28,6 +31,12 @@ func SetSessionCookie(c *echo.Context, token string, secure bool) {
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// needsRenewal reports whether a session last renewed more than
+// [SessionRenewAfter] ago should slide forward to now+[SessionDuration].
+func needsRenewal(expiresAt, now time.Time) bool {
+	return expiresAt.Sub(now) < SessionDuration-SessionRenewAfter
 }
 
 // ClearSessionCookie expires the session token cookie.

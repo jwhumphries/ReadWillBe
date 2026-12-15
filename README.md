@@ -30,7 +30,8 @@ ReadWillBe is designed to be run via Docker or Kubernetes.
 
 ### Setting a Password
 
-Passwords are hashed with argon2id and sessions live in the database. To set
+Passwords are hashed with argon2id and sessions live in the database. A
+session lasts 30 days and renews on use. To set
 (or reset) a user's password, pipe it to the `user set-password` command on
 the machine that holds the database:
 

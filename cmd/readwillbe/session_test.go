@@ -118,6 +118,50 @@ func TestExpiredSessionIsAnonymous(t *testing.T) {
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	cleared := sessionCookie(rec)
+	require.NotNil(t, cleared)
+	assert.Equal(t, -1, cleared.MaxAge, "an expired session is cleared, not renewed")
+	assert.True(t, storedSession(t, app.db).ExpiresAt.Before(time.Now()), "expired session is not revived")
+}
+
+func storedSession(t *testing.T, db *gorm.DB) model.Session {
+	t.Helper()
+	var sess model.Session
+	require.NoError(t, db.First(&sess).Error)
+	return sess
+}
+
+func TestSessionExpirySlidesOnUse(t *testing.T) {
+	app := newSessionApp(t)
+	createTestUser(t, app.db, "me@example.com", "correctpassword123")
+	cookie := app.signIn("me@example.com", "correctpassword123")
+
+	require.NoError(t, app.db.Model(&model.Session{}).Where("1 = 1").
+		Update("expires_at", time.Now().Add(24*time.Hour)).Error)
+
+	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.WithinDuration(t, time.Now().Add(mw.SessionDuration), storedSession(t, app.db).ExpiresAt, time.Minute)
+
+	renewed := sessionCookie(rec)
+	require.NotNil(t, renewed, "the cookie is reissued with the new lifetime")
+	assert.Equal(t, cookie.Value, renewed.Value)
+	assert.Equal(t, int(mw.SessionDuration.Seconds()), renewed.MaxAge)
+	assert.Equal(t, http.SameSiteLaxMode, renewed.SameSite)
+}
+
+func TestRecentlyRenewedSessionIsNotWrittenAgain(t *testing.T) {
+	app := newSessionApp(t)
+	createTestUser(t, app.db, "me@example.com", "correctpassword123")
+	cookie := app.signIn("me@example.com", "correctpassword123")
+
+	recent := time.Now().Add(mw.SessionDuration - mw.SessionRenewAfter/2).Truncate(time.Second)
+	require.NoError(t, app.db.Model(&model.Session{}).Where("1 = 1").Update("expires_at", recent).Error)
+
+	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.True(t, recent.Equal(storedSession(t, app.db).ExpiresAt), "expiry untouched within SessionRenewAfter")
+	assert.Nil(t, sessionCookie(rec), "no cookie reissued within SessionRenewAfter")
 }
 
 func TestSignOutDeletesSession(t *testing.T) {
