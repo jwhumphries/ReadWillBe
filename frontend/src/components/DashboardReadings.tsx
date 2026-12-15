@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Check, AlertTriangle, Calendar, BookOpen} from 'lucide-react';
 import {useCompleteReading} from '../api/readings';
-import {toast} from './Toaster';
+import {toast} from '../toast';
 
 interface Reading {
   id: number;

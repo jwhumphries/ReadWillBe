@@ -2,7 +2,6 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {queryClient} from './lib/queryClient';
-import {ToastProvider} from './context/ToastContext';
 import {Toaster} from './components/Toaster';
 
 // Import components
@@ -30,13 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
   globalRoot.id = 'react-global-root';
   document.body.appendChild(globalRoot);
   const globalReactRoot = createRoot(globalRoot);
-  globalReactRoot.render(
-    <ToastProvider>
-      <QueryClientProvider client={queryClient}>
-        <Toaster />
-      </QueryClientProvider>
-    </ToastProvider>,
-  );
+  globalReactRoot.render(<Toaster />);
 
   // Then mount individual components
   const mounts = document.querySelectorAll('[data-react-component]');
@@ -56,11 +49,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const root = createRoot(mount);
       root.render(
-        <ToastProvider>
-          <QueryClientProvider client={queryClient}>
-            <Component {...props} />
-          </QueryClientProvider>
-        </ToastProvider>,
+        <QueryClientProvider client={queryClient}>
+          <Component {...props} />
+        </QueryClientProvider>,
       );
     } else if (componentName) {
       console.warn(`React component '${componentName}' not found in registry.`);
