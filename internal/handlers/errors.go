@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+
+	"readwillbe/internal/repository"
 )
 
 // isHTMX reports whether htmx sent the request and wants a fragment.
@@ -61,6 +63,9 @@ func errorStatus(err error) (int, string) {
 			return he.Code, he.Message
 		}
 		return he.Code, http.StatusText(he.Code)
+	}
+	if errors.Is(err, repository.ErrConflict) {
+		return http.StatusConflict, http.StatusText(http.StatusConflict)
 	}
 	if code := echo.StatusCode(err); code != 0 {
 		return code, http.StatusText(code)

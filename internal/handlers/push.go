@@ -82,7 +82,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 	}
 
 	if err := a.Repo.SaveSubscription(ctx, &subscription); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(err)
+		return fmt.Errorf("saving push subscription: %w", err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})

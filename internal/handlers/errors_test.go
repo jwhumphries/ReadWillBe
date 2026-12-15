@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	mw "readwillbe/internal/middleware"
+	"readwillbe/internal/repository"
 )
 
 var errBoom = errors.New("disk on fire")
@@ -77,6 +79,9 @@ func newErrorTestServer(t *testing.T) (*echo.Echo, *logRecorder) {
 	e.GET("/bad", bad)
 	e.GET("/api/fail", fail)
 	e.GET("/api/bad", bad)
+	conflict := func(_ *echo.Context) error { return fmt.Errorf("saving row: %w", repository.ErrConflict) }
+	e.GET("/conflict", conflict)
+	e.GET("/api/conflict", conflict)
 	return e, hook
 }
 
@@ -182,6 +187,20 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Empty(t, rec.Body.String())
 	})
+}
+
+func TestErrorHandlerMapsConflictTo409(t *testing.T) {
+	e, hook := newErrorTestServer(t)
+
+	rec := serveWithHeaders(e, http.MethodGet, "/api/conflict", nil)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.JSONEq(t, `{"message":"Conflict"}`, rec.Body.String())
+
+	rec = serveWithHeaders(e, http.MethodGet, "/conflict", map[string]string{"HX-Request": "true"})
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.JSONEq(t, `{"toast":{"message":"Conflict","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+
+	assert.Empty(t, hook.AllEntries())
 }
 
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
