@@ -27,8 +27,8 @@ func newPushTestServer(t *testing.T, repo *repository.Repo, user *model.User) *e
 			return next(c)
 		}
 	})
-	e.POST("/push/subscribe", api.SaveSubscription)
-	e.POST("/push/unsubscribe", api.RemoveSubscription)
+	e.POST("/api/push/subscribe", api.SaveSubscription)
+	e.POST("/api/push/unsubscribe", api.RemoveSubscription)
 	return e
 }
 
@@ -47,11 +47,11 @@ func TestPushResubscribeAfterUnsubscribe(t *testing.T) {
 	user := createTestUser(t, repo, "push@example.com", "password123")
 	e := newPushTestServer(t, repo, user)
 
-	rec := postJSON(e, "/push/subscribe", pushSubscribeBody)
+	rec := postJSON(e, "/api/push/subscribe", pushSubscribeBody)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = postJSON(e, "/push/unsubscribe", `{"endpoint":"https://push.example/a"}`)
+	rec = postJSON(e, "/api/push/unsubscribe", `{"endpoint":"https://push.example/a"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = postJSON(e, "/push/subscribe", pushSubscribeBody)
+	rec = postJSON(e, "/api/push/subscribe", pushSubscribeBody)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	count, err := repo.SubscriptionCount(t.Context(), user.ID)
@@ -64,9 +64,9 @@ func TestPushSubscribeTakesOverAnotherUsersEndpoint(t *testing.T) {
 	first := createTestUser(t, repo, "first@example.com", "password123")
 	second := createTestUser(t, repo, "second@example.com", "password123")
 
-	rec := postJSON(newPushTestServer(t, repo, first), "/push/subscribe", pushSubscribeBody)
+	rec := postJSON(newPushTestServer(t, repo, first), "/api/push/subscribe", pushSubscribeBody)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = postJSON(newPushTestServer(t, repo, second), "/push/subscribe", pushSubscribeBody)
+	rec = postJSON(newPushTestServer(t, repo, second), "/api/push/subscribe", pushSubscribeBody)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	for user, want := range map[*model.User]int64{first: 0, second: 1} {

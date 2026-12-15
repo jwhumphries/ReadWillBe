@@ -209,11 +209,10 @@ func newServer(api *handlers.API) *echo.Echo {
 	e.GET("/api/notifications/count", api.APINotificationCount)
 	e.GET("/api/notifications/readings", api.APINotificationReadings)
 	e.GET("/api/plans/:id/status", api.APIPlanStatus)
-	e.PUT("/plans/draft", api.APISaveDraft, generalRateLimiter)
-
-	e.POST("/push/subscribe", api.SaveSubscription, generalRateLimiter)
-	e.POST("/push/unsubscribe", api.RemoveSubscription, generalRateLimiter)
-	e.POST("/push/unsubscribe-all", api.RemoveAllSubscriptions, generalRateLimiter)
+	e.PUT("/api/plans/draft", api.APISaveDraft, generalRateLimiter)
+	e.POST("/api/push/subscribe", api.SaveSubscription, generalRateLimiter)
+	e.POST("/api/push/unsubscribe", api.RemoveSubscription, generalRateLimiter)
+	e.POST("/api/push/unsubscribe-all", api.RemoveAllSubscriptions, generalRateLimiter)
 
 	e.POST("/reading/:id/complete", api.CompleteReading, generalRateLimiter)
 	e.POST("/reading/:id/uncomplete", api.UncompleteReading, generalRateLimiter)
