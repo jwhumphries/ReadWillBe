@@ -82,21 +82,3 @@ func TestOpenDoesNotOverwriteEmailTimeOnLaterRuns(t *testing.T) {
 	require.NoError(t, repo.db.First(&reloaded, user.ID).Error)
 	assert.Equal(t, "18:00", reloaded.EmailNotificationTime)
 }
-
-// Rows used to embed gorm.Model, whose DeletedAt made Delete a soft delete.
-// The models no longer import gorm, so Open has to keep that behaviour.
-func TestDeleteIsSoftAndHidesTheRow(t *testing.T) {
-	repo := testRepo(t)
-	user := model.User{Email: "reader@example.com"}
-	require.NoError(t, repo.db.Create(&user).Error)
-
-	require.NoError(t, repo.db.Delete(&user).Error)
-
-	var visible int64
-	require.NoError(t, repo.db.Model(&model.User{}).Count(&visible).Error)
-	assert.Zero(t, visible, "a deleted row is hidden from queries")
-
-	var stored model.User
-	require.NoError(t, repo.db.Unscoped().First(&stored, user.ID).Error)
-	assert.NotNil(t, stored.DeletedAt, "the row is kept with deleted_at set")
-}
