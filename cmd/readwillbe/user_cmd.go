@@ -16,44 +16,43 @@ import (
 	"readwillbe/internal/repository"
 )
 
-var userCmd = &cobra.Command{
-	Use:   "user",
-	Short: "Manage user accounts",
-}
-
-var setPasswordCmd = &cobra.Command{
-	Use:   "set-password <email>",
-	Short: "Set a user's password, reading it from stdin",
-	Long: `Sets the password of an existing user to the first line read from stdin
+func newUserCmd(cfgFile *string) *cobra.Command {
+	setPasswordCmd := &cobra.Command{
+		Use:   "set-password <email>",
+		Short: "Set a user's password, reading it from stdin",
+		Long: `Sets the password of an existing user to the first line read from stdin
 and signs that user out everywhere. For example:
 
   printf '%s\n' "$NEW_PASSWORD" | readwillbe user set-password me@example.com`,
-	Args:          cobra.ExactArgs(1),
-	SilenceUsage:  true,
-	SilenceErrors: true,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		cfg, err := config.Read(cfgFile, cmd.Flags())
-		if err != nil {
+		Args:          cobra.ExactArgs(1),
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := config.Read(*cfgFile, cmd.Flags())
+			if err != nil {
+				return err
+			}
+			db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
+			if err != nil {
+				return errors.Wrap(err, "opening database")
+			}
+			if err := migrateDB(db); err != nil {
+				return errors.Wrap(err, "migrating database")
+			}
+			if err := setPassword(db, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Password updated for %s\n", args[0])
 			return err
-		}
-		db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
-		if err != nil {
-			return errors.Wrap(err, "opening database")
-		}
-		if err := migrateDB(db); err != nil {
-			return errors.Wrap(err, "migrating database")
-		}
-		if err := setPassword(db, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
-			return err
-		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Password updated for %s\n", args[0])
-		return err
-	},
-}
+		},
+	}
 
-func init() {
+	userCmd := &cobra.Command{
+		Use:   "user",
+		Short: "Manage user accounts",
+	}
 	userCmd.AddCommand(setPasswordCmd)
-	rootCmd.AddCommand(userCmd)
+	return userCmd
 }
 
 // setPassword replaces the password of the user with email by the first line
