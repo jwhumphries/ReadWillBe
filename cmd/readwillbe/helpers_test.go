@@ -10,7 +10,6 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/repository"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/stretchr/testify/require"
 )
 
 // newTestHasher returns a hasher with the cheapest argon2id parameters, so
@@ -22,7 +21,9 @@ func newTestHasher() *auth.Hasher {
 func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
 	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo
 }
@@ -30,7 +31,9 @@ func setupTestRepo(t *testing.T) *repository.Repo {
 func createTestUser(t *testing.T, repo *repository.Repo, email string, password string) *model.User {
 	t.Helper()
 	hash, err := newTestHasher().Hash(password)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Hash: %v", err)
+	}
 
 	user := &model.User{
 		Name:      "Test User",
@@ -39,7 +42,9 @@ func createTestUser(t *testing.T, repo *repository.Repo, email string, password 
 		CreatedAt: time.Now(),
 	}
 
-	require.NoError(t, repo.CreateUser(t.Context(), user))
+	if err := repo.CreateUser(t.Context(), user); err != nil {
+		t.Fatalf("CreateUser(%q): %v", email, err)
+	}
 
 	return user
 }

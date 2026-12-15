@@ -1,11 +1,9 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/handlers"
 	mw "github.com/jwhumphries/readwillbe/internal/middleware"
@@ -17,17 +15,28 @@ func TestSetPassword(t *testing.T) {
 	hasher := newTestHasher()
 	user := createTestUser(t, repo, "me@example.com", "old-password-123")
 	token, err := repo.CreateSession(t.Context(), user.ID, mw.SessionDuration)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
 
-	require.NoError(t, setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\n")))
+	if err := setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\n")); err != nil {
+		t.Fatalf("setPassword: %v", err)
+	}
 
 	updated, err := repo.UserByID(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.True(t, hasher.Verify("new-password-456", updated.Password))
-	assert.False(t, hasher.Verify("old-password-123", updated.Password))
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if !hasher.Verify("new-password-456", updated.Password) {
+		t.Error("the new password does not verify")
+	}
+	if hasher.Verify("old-password-123", updated.Password) {
+		t.Error("the old password still verifies")
+	}
 
-	_, err = repo.SessionByToken(t.Context(), token)
-	assert.ErrorIs(t, err, repository.ErrNotFound, "setting a password signs the user out everywhere")
+	if _, err := repo.SessionByToken(t.Context(), token); !errors.Is(err, repository.ErrNotFound) {
+		t.Errorf("setting a password signs the user out everywhere: error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestSetPasswordWithoutTrailingNewline(t *testing.T) {
@@ -35,11 +44,17 @@ func TestSetPasswordWithoutTrailingNewline(t *testing.T) {
 	hasher := newTestHasher()
 	user := createTestUser(t, repo, "me@example.com", "old-password-123")
 
-	require.NoError(t, setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\r\n")))
+	if err := setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\r\n")); err != nil {
+		t.Fatalf("setPassword: %v", err)
+	}
 
 	updated, err := repo.UserByID(t.Context(), user.ID)
-	require.NoError(t, err)
-	assert.True(t, hasher.Verify("new-password-456", updated.Password))
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if !hasher.Verify("new-password-456", updated.Password) {
+		t.Error("the new password does not verify")
+	}
 }
 
 func TestSetPasswordRejects(t *testing.T) {
@@ -57,8 +72,12 @@ func TestSetPasswordRejects(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			err := setPassword(t.Context(), repo, newTestHasher(), tc.email, strings.NewReader(tc.input))
-			require.Error(t, err)
-			assert.Contains(t, err.Error(), tc.want)
+			if err == nil {
+				t.Fatal("setPassword returned nil, want an error")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error = %q, want it to contain %q", err.Error(), tc.want)
+			}
 		})
 	}
 }
