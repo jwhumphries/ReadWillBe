@@ -46,11 +46,6 @@ spec:
             - name: READWILLBE_DB_PATH
               value: "{{ .Values.persistence.path }}/readwillbe.db"
             {{- end }}
-            - name: READWILLBE_COOKIE_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "readwillbe.secretName" . }}
-                  key: cookie-secret
             - name: READWILLBE_VAPID_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:

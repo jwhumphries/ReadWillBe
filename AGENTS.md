@@ -98,7 +98,6 @@ Domain types live in `internal/model/`:
 
 All runtime config is read from `READWILLBE_*` environment variables via Viper.
 
-- `READWILLBE_COOKIE_SECRET` (required, 32+ characters)
 - `READWILLBE_DB_PATH` — SQLite database path
 - `READWILLBE_PORT` — server port (default `:8080`)
 - `GO_ENV=production` — enables secure cookies, gzip, and other production defaults

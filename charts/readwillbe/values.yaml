@@ -90,13 +90,9 @@ env:
 secrets:
   # Name of an existing Secret to read all credentials from. When set, this
   # chart renders no Secret of its own and the keys below are ignored.
-  # Expected keys: cookie-secret, and optionally vapid-public-key,
-  # vapid-private-key, smtp-password, resend-api-key.
-  # Prefer this under GitOps: a chart-generated secret is regenerated on every
-  # render, which shows as permanent drift and invalidates sessions.
+  # Expected keys, all optional: vapid-public-key, vapid-private-key,
+  # smtp-password, resend-api-key.
   existingSecret: ""
-  # Generates a random one if empty (helm function) or you must provide it
-  cookieSecret: ""
   vapidPublicKey: ""
   vapidPrivateKey: ""
   # Email secrets (only one provider should be configured)

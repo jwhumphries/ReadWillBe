@@ -58,7 +58,6 @@ These values map directly to environment variables in the container.
 
 | Parameter                 | Description                              | Required |
 | ------------------------- | ---------------------------------------- | :------: |
-| `secrets.cookieSecret`    | Session encryption key (min 32 chars)    | **Yes**  |
 | `secrets.vapidPublicKey`  | VAPID Public Key for Push Notifications  |    No    |
 | `secrets.vapidPrivateKey` | VAPID Private Key for Push Notifications |    No    |
 | `secrets.smtpPassword`    | SMTP Password (if using SMTP)            |    No    |
@@ -100,7 +99,6 @@ env:
   READWILLBE_HOSTNAME: 'https://read.my-domain.com'
 
 secrets:
-  cookieSecret: 'CHANGE_ME_TO_A_SECURE_RANDOM_STRING'
   smtpPassword: 'my-smtp-password'
 
 email:
