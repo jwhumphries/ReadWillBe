@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -64,18 +63,8 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	e := echo.New()
 	e.Logger = logger
 
-	// Disable caching for static assets in dev mode
-	if !cfg.IsProduction() {
-		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-			return func(c *echo.Context) error {
-				if strings.HasPrefix(c.Request().URL.Path, "/static/") {
-					c.Response().Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-					c.Response().Header().Set("Pragma", "no-cache")
-					c.Response().Header().Set("Expires", "0")
-				}
-				return next(c)
-			}
-		})
+	if m := staticCacheMiddleware(); m != nil {
+		e.Use(m)
 	}
 
 	e.StaticFS("/static", static.FS)
@@ -108,27 +97,20 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'",
 		ReferrerPolicy:        "strict-origin-when-cross-origin",
 	}))
-	if cfg.IsProduction() {
-		e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
-			Level:     5,
-			MinLength: 1400,
-			Skipper:   middleware.DefaultSkipper,
-		}))
+	if m := compressionMiddleware(); m != nil {
+		e.Use(m)
 	}
 
 	e.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
 		TokenLookup:    csrfLookup,
 		CookiePath:     "/",
-		CookieSecure:   cfg.IsProduction(),
+		CookieSecure:   cfg.SecureCookies,
 		CookieHTTPOnly: false, // Must be false so JavaScript can read the token for AJAX requests
 		CookieSameSite: http.SameSiteStrictMode,
 		Skipper: func(c *echo.Context) bool {
 			return c.Path() == "/healthz"
 		},
-		ErrorHandler: func(c *echo.Context, _ error) error {
-			if cfg.IsProduction() && c.Request().TLS == nil {
-				logger.Error("csrf validation failed: secure cookies are enabled (GO_ENV=production) but the request is not https; use https or set GO_ENV to something other than production or prod")
-			}
+		ErrorHandler: func(_ *echo.Context, _ error) error {
 			return echo.NewHTTPError(http.StatusForbidden, "invalid csrf token")
 		},
 	}))

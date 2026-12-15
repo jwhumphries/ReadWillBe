@@ -28,8 +28,12 @@ type sessionApp struct {
 
 func newSessionApp(t *testing.T) *sessionApp {
 	t.Helper()
+	return newSessionAppWithConfig(t, config.Config{})
+}
+
+func newSessionAppWithConfig(t *testing.T, cfg config.Config) *sessionApp {
+	t.Helper()
 	db := setupTestDB(t)
-	cfg := config.Config{}
 	e := echo.New()
 	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), cfg))
 	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, newTestHasher()))
@@ -82,6 +86,22 @@ func (a *sessionApp) signIn(email, password string) *http.Cookie {
 	cookie := sessionCookie(rec)
 	require.NotNil(a.t, cookie)
 	return cookie
+}
+
+func TestSessionCookieSecureFollowsConfig(t *testing.T) {
+	for _, secure := range []bool{true, false} {
+		t.Run(fmt.Sprintf("secure_cookies=%t", secure), func(t *testing.T) {
+			app := newSessionAppWithConfig(t, config.Config{SecureCookies: secure})
+			createTestUser(t, app.db, "me@example.com", "correctpassword123")
+
+			cookie := app.signIn("me@example.com", "correctpassword123")
+			assert.Equal(t, secure, cookie.Secure, "sign-in cookie")
+
+			cleared := sessionCookie(app.do(http.MethodPost, "/auth/sign-out", nil, cookie))
+			require.NotNil(t, cleared)
+			assert.Equal(t, secure, cleared.Secure, "sign-out cookie")
+		})
+	}
 }
 
 func TestSignInSetsDatabaseSessionCookie(t *testing.T) {

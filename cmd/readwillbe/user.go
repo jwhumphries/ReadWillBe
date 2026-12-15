@@ -82,7 +82,7 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		if err != nil {
 			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("internal server error: %w", err)))
 		}
-		mw.SetSessionCookie(c, token, cfg.IsProduction())
+		mw.SetSessionCookie(c, token, cfg.SecureCookies)
 
 		return c.Redirect(http.StatusFound, "/")
 	}
@@ -132,7 +132,7 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		if err != nil {
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("internal server error: %w", err)))
 		}
-		mw.SetSessionCookie(c, token, cfg.IsProduction())
+		mw.SetSessionCookie(c, token, cfg.SecureCookies)
 
 		return c.Redirect(http.StatusFound, "/")
 	}
@@ -145,7 +145,7 @@ func signOut(db *gorm.DB, cfg config.Config) echo.HandlerFunc {
 				c.Logger().Warn("deleting session on sign-out", "error", err)
 			}
 		}
-		mw.ClearSessionCookie(c, cfg.IsProduction())
+		mw.ClearSessionCookie(c, cfg.SecureCookies)
 
 		return c.Redirect(http.StatusFound, "/")
 	}

@@ -39,7 +39,6 @@ func TestLoadDefaults(t *testing.T) {
 }
 
 func TestLoadEnvironment(t *testing.T) {
-	t.Setenv("GO_ENV", "Production")
 	cfg, err := loadWithEnv(t, map[string]string{
 		"port":              ":9000",
 		"log_level":         "debug",
@@ -50,6 +49,7 @@ func TestLoadEnvironment(t *testing.T) {
 		"vapid_public_key":  "pub",
 		"vapid_private_key": "priv",
 		"hostname":          "https://read.example.com",
+		"secure_cookies":    "true",
 		"email_provider":    "SMTP",
 		"smtp_host":         "smtp.example.com",
 		"smtp_port":         "465",
@@ -72,7 +72,7 @@ func TestLoadEnvironment(t *testing.T) {
 		VAPIDPublicKey:  "pub",
 		VAPIDPrivateKey: "priv",
 		Hostname:        "https://read.example.com",
-		GoEnv:           "Production",
+		SecureCookies:   true,
 		EmailProvider:   "smtp",
 		SMTPHost:        "smtp.example.com",
 		SMTPPort:        465,
@@ -86,8 +86,8 @@ func TestLoadEnvironment(t *testing.T) {
 	if !equal(cfg, want) {
 		t.Fatalf("Load = %+v, want %+v", cfg, want)
 	}
-	if !cfg.IsProduction() || cfg.Level().String() != "DEBUG" {
-		t.Fatalf("IsProduction = %t, Level = %v, want true, DEBUG", cfg.IsProduction(), cfg.Level())
+	if cfg.Level().String() != "DEBUG" {
+		t.Fatalf("Level = %v, want DEBUG", cfg.Level())
 	}
 }
 
@@ -102,7 +102,7 @@ func TestLoadPortGainsColon(t *testing.T) {
 }
 
 func TestLoadYAMLThenEnvThenFlags(t *testing.T) {
-	yaml := "port: '3000'\nlog_level: warn\ndb_path: ./x.db\nallow_signup: false\n"
+	yaml := "port: '3000'\nlog_level: warn\ndb_path: ./x.db\nallow_signup: false\nsecure_cookies: true\n"
 	fsys := afero.NewMemMapFs()
 	path, err := filepath.Abs("readwillbe.yaml")
 	if err != nil {
@@ -123,8 +123,8 @@ func TestLoadYAMLThenEnvThenFlags(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if cfg.Port != ":7000" || cfg.LogLevel != "error" || cfg.DBPath != "./x.db" || cfg.AllowSignup {
-		t.Fatalf("Load = %+v, want port :7000 from the flag, log_level error from env, db_path and allow_signup from yaml", cfg)
+	if cfg.Port != ":7000" || cfg.LogLevel != "error" || cfg.DBPath != "./x.db" || cfg.AllowSignup || !cfg.SecureCookies {
+		t.Fatalf("Load = %+v, want port :7000 from the flag, log_level error from env, db_path, allow_signup and secure_cookies from yaml", cfg)
 	}
 	if cfg.File == "" {
 		t.Fatal("File is empty, want the yaml file that was read")

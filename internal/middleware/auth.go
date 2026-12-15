@@ -33,7 +33,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {
-					ClearSessionCookie(c, cfg.IsProduction())
+					ClearSessionCookie(c, cfg.SecureCookies)
 					return next(c)
 				}
 				return fmt.Errorf("getting session: %w", err)
@@ -45,7 +45,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 				if err != nil {
 					if errors.Is(err, gorm.ErrRecordNotFound) {
 						_ = repository.DeleteSession(ctxDB, cookie.Value)
-						ClearSessionCookie(c, cfg.IsProduction())
+						ClearSessionCookie(c, cfg.SecureCookies)
 						return next(c)
 					}
 					return fmt.Errorf("getting user by id: %w", err)
@@ -59,7 +59,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
 				} else {
 					sess.ExpiresAt = expiresAt
-					SetSessionCookie(c, cookie.Value, cfg.IsProduction())
+					SetSessionCookie(c, cookie.Value, cfg.SecureCookies)
 				}
 			}
 

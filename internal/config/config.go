@@ -34,8 +34,9 @@ type Config struct {
 	// ("https://read.example.com") or a bare host assumed to be https.
 	// Read it through [Config.BaseURL], never directly.
 	Hostname string `mapstructure:"hostname"`
-	// GoEnv is GO_ENV, unprefixed; see [Config.IsProduction].
-	GoEnv string `mapstructure:"go_env"`
+	// SecureCookies marks the session and CSRF cookies Secure. Set it
+	// wherever the app is reached over https, including behind a TLS ingress.
+	SecureCookies bool `mapstructure:"secure_cookies"`
 
 	// Email configuration (mutually exclusive: set EITHER SMTP OR Resend)
 	EmailProvider string `mapstructure:"email_provider"` // "smtp" or "resend" (empty = disabled)
@@ -86,6 +87,7 @@ func Read(fsys afero.Fs, file string, flags *pflag.FlagSet) (Config, error) {
 	v.SetDefault("vapid_public_key", "")
 	v.SetDefault("vapid_private_key", "")
 	v.SetDefault("hostname", "")
+	v.SetDefault("secure_cookies", false)
 	v.SetDefault("email_provider", "")
 	v.SetDefault("smtp_host", "")
 	v.SetDefault("smtp_port", 587)
@@ -97,9 +99,6 @@ func Read(fsys afero.Fs, file string, flags *pflag.FlagSet) (Config, error) {
 	v.SetDefault("resend_from", "")
 	v.SetEnvPrefix(EnvPrefix)
 	v.AutomaticEnv()
-	if err := v.BindEnv("go_env", "GO_ENV"); err != nil {
-		return Config{}, fmt.Errorf("bind GO_ENV: %w", err)
-	}
 	if flags != nil {
 		for key, name := range flagKeys() {
 			if f := flags.Lookup(name); f != nil {
@@ -181,13 +180,6 @@ func (c Config) Level() slog.Level {
 	var level slog.Level
 	_ = level.UnmarshalText([]byte(c.LogLevel))
 	return level
-}
-
-// IsProduction reports whether the server is running with GO_ENV set to
-// production or prod.
-func (c Config) IsProduction() bool {
-	env := strings.ToLower(c.GoEnv)
-	return env == "production" || env == "prod"
 }
 
 // BaseURL returns the public origin of the server, without a trailing slash,

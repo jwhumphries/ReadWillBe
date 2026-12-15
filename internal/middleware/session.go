@@ -22,7 +22,7 @@ const (
 
 // SetSessionCookie writes the session token cookie.
 func SetSessionCookie(c *echo.Context, token string, secure bool) {
-	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows GO_ENV=production, false only for plain-HTTP local dev
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows the secure_cookies config, false only for plain-HTTP local dev
 		Name:     SessionCookieName,
 		Value:    token,
 		Path:     "/",
@@ -41,7 +41,7 @@ func needsRenewal(expiresAt, now time.Time) bool {
 
 // ClearSessionCookie expires the session token cookie.
 func ClearSessionCookie(c *echo.Context, secure bool) {
-	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows GO_ENV=production, false only for plain-HTTP local dev
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows the secure_cookies config, false only for plain-HTTP local dev
 		Name:     SessionCookieName,
 		Value:    "",
 		Path:     "/",
