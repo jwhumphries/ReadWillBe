@@ -12,7 +12,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
 	"readwillbe/internal/config"
@@ -24,16 +23,16 @@ import (
 // mutationRouter wires the delete routes as runServer does, including method
 // override, the session middleware and the GET /plans page the redirect lands
 // on. It returns the session cookie for user.
-func mutationRouter(t *testing.T, db *gorm.DB, user *model.User) (*echo.Echo, *http.Cookie) {
+func mutationRouter(t *testing.T, repo *repository.Repo, user *model.User) (*echo.Echo, *http.Cookie) {
 	t.Helper()
-	token, err := repository.CreateSession(db, user.ID, mw.SessionDuration)
+	token, err := repository.CreateSession(repo.DB(), user.ID, mw.SessionDuration)
 	require.NoError(t, err)
 	e := echo.New()
 	e.Pre(mw.MethodOverride())
-	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), config.Config{}))
+	e.Use(mw.UserMiddleware(repo, cache.NewUserCache(time.Minute), config.Config{}))
 	e.GET("/plans", func(c *echo.Context) error { return c.String(http.StatusOK, "plans") })
-	e.DELETE("/plans/draft", (&API{DB: db}).DeleteDraft)
-	e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
+	e.DELETE("/plans/draft", (&API{Repo: repo}).DeleteDraft)
+	e.DELETE("/plans/:id", (&API{Repo: repo}).DeletePlan)
 	return e, &http.Cookie{Name: mw.SessionCookieName, Value: token}
 }
 
@@ -87,11 +86,11 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			db := setupTestDB(t)
-			user := createTestUser(t, db, "test@example.com", "password123")
-			plan := createTestPlan(t, db, user, "Plan")
-			e, cookie := mutationRouter(t, db, user)
-			require.NoError(t, db.Model(&model.Session{}).Where("user_id = ?", user.ID).
+			repo := setupTestRepo(t)
+			user := createTestUser(t, repo, "test@example.com", "password123")
+			plan := createTestPlan(t, repo, user, "Plan")
+			e, cookie := mutationRouter(t, repo, user)
+			require.NoError(t, repo.DB().Model(&model.Session{}).Where("user_id = ?", user.ID).
 				Update("draft", `{"title":"Draft"}`).Error)
 
 			rec := serve(e, cookie, tt.method, tt.target(plan), tt.form, tt.htmx)
@@ -113,7 +112,7 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 
 			if tt.target(plan) == "/plans/draft" {
 				var sess model.Session
-				require.NoError(t, db.Where("user_id = ?", user.ID).First(&sess).Error)
+				require.NoError(t, repo.DB().Where("user_id = ?", user.ID).First(&sess).Error)
 				assert.Empty(t, sess.Draft)
 			}
 		})
@@ -123,9 +122,9 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 // A 302 after DELETE is replayed as DELETE by fetch/XHR, and there is no
 // DELETE /plans route.
 func TestDeleteMutations_RedirectTargetHasNoDeleteRoute(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "test@example.com", "password123")
-	e, cookie := mutationRouter(t, db, user)
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "test@example.com", "password123")
+	e, cookie := mutationRouter(t, repo, user)
 
 	rec := serve(e, cookie, http.MethodDelete, "/plans", nil, true)
 	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)

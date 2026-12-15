@@ -185,9 +185,9 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 }
 
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "stats@example.com", "password123")
-	sqlDB, err := db.DB()
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "stats@example.com", "password123")
+	sqlDB, err := repo.DB().DB()
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
@@ -200,7 +200,7 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 			return next(c)
 		}
 	})
-	e.GET("/partials/dashboard-stats", (&API{DB: db}).DashboardStatsPartial)
+	e.GET("/partials/dashboard-stats", (&API{Repo: repo}).DashboardStatsPartial)
 
 	rec := serveWithHeaders(e, http.MethodGet, "/partials/dashboard-stats", map[string]string{"HX-Request": "true"})
 

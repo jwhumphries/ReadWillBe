@@ -21,7 +21,7 @@ import (
 // on the request context. Unknown or expired tokens clear the cookie. Sessions
 // slide: once [SessionRenewAfter] has passed since the last renewal, expiry
 // moves to now+[SessionDuration] and the cookie is reissued to match.
-func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
+func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			cookie, err := c.Request().Cookie(SessionCookieName)
@@ -29,7 +29,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 				return next(c)
 			}
 
-			ctxDB := db.WithContext(c.Request().Context())
+			ctxDB := repo.DB().WithContext(c.Request().Context())
 			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
 			if err != nil {
 				if errors.Is(err, gorm.ErrRecordNotFound) {

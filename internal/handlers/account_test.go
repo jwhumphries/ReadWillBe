@@ -11,23 +11,23 @@ import (
 	"readwillbe/internal/cache"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // postSettings submits form values to UpdateSettings as the given user and
 // returns the reloaded user record.
-func postSettings(t *testing.T, db *gorm.DB, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
+func postSettings(t *testing.T, repo *repository.Repo, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
 	t.Helper()
-	return postSettingsWithCache(t, db, cache.NewUserCache(5*time.Minute), user, form)
+	return postSettingsWithCache(t, repo, cache.NewUserCache(5*time.Minute), user, form)
 }
 
 // postSettingsWithCache is postSettings with a caller-supplied user cache, for
 // tests that inspect the cache afterwards.
-func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
+func postSettingsWithCache(t *testing.T, repo *repository.Repo, userCache *cache.UserCache, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
 	t.Helper()
 
 	e := echo.New()
@@ -37,7 +37,7 @@ func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache
 			return next(c)
 		}
 	})
-	e.POST("/account/settings", (&API{DB: db, UserCache: userCache}).UpdateSettings)
+	e.POST("/account/settings", (&API{Repo: repo, UserCache: userCache}).UpdateSettings)
 
 	req := httptest.NewRequest("POST", "/account/settings", strings.NewReader(form.Encode()))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
@@ -45,7 +45,7 @@ func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache
 	e.ServeHTTP(rec, req)
 
 	var reloaded model.User
-	require.NoError(t, db.First(&reloaded, user.ID).Error)
+	require.NoError(t, repo.DB().First(&reloaded, user.ID).Error)
 
 	return rec, reloaded
 }
@@ -54,14 +54,14 @@ func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache
 // form submits only its own fields, so the handler must leave the other
 // group's fields alone rather than reading them as absent-and-therefore-off.
 func TestUpdateSettings_PushFormLeavesEmailSettingsIntact(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.EmailNotificationsEnabled = true
 	user.NotificationEmail = "digest@example.com"
 	user.NotificationTime = "07:30"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":               {"push"},
 		"notifications_enabled": {"on"},
 		"notification_time":     {"08:00"},
@@ -75,13 +75,13 @@ func TestUpdateSettings_PushFormLeavesEmailSettingsIntact(t *testing.T) {
 }
 
 func TestUpdateSettings_EmailFormLeavesPushSettingsIntact(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationsEnabled = true
 	user.NotificationTime = "07:30"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                     {"email"},
 		"email_notifications_enabled": {"on"},
 		"notification_email":          {"digest@example.com"},
@@ -95,13 +95,13 @@ func TestUpdateSettings_EmailFormLeavesPushSettingsIntact(t *testing.T) {
 }
 
 func TestUpdateSettings_EmailFormCanDisableEmailNotifications(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.EmailNotificationsEnabled = true
 	user.NotificationEmail = "digest@example.com"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	_, updated := postSettings(t, db, user, url.Values{
+	_, updated := postSettings(t, repo, user, url.Values{
 		"section": {"email"},
 	})
 
@@ -110,13 +110,13 @@ func TestUpdateSettings_EmailFormCanDisableEmailNotifications(t *testing.T) {
 }
 
 func TestUpdateSettings_PushFormCanDisablePushNotifications(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationsEnabled = true
 	user.NotificationTime = "07:30"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	_, updated := postSettings(t, db, user, url.Values{
+	_, updated := postSettings(t, repo, user, url.Values{
 		"section":           {"push"},
 		"notification_time": {"07:30"},
 	})
@@ -127,10 +127,10 @@ func TestUpdateSettings_PushFormCanDisablePushNotifications(t *testing.T) {
 // A page cached before the section marker existed posts every field at once;
 // it should keep updating every field rather than silently doing nothing.
 func TestUpdateSettings_MissingSectionUpdatesEveryGroup(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
-	_, updated := postSettings(t, db, user, url.Values{
+	_, updated := postSettings(t, repo, user, url.Values{
 		"notifications_enabled":       {"on"},
 		"notification_time":           {"09:15"},
 		"email_notifications_enabled": {"on"},
@@ -144,10 +144,10 @@ func TestUpdateSettings_MissingSectionUpdatesEveryGroup(t *testing.T) {
 }
 
 func TestUpdateSettings_RejectsInvalidNotificationTime(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":           {"push"},
 		"notification_time": {"25:00"},
 	})
@@ -157,10 +157,10 @@ func TestUpdateSettings_RejectsInvalidNotificationTime(t *testing.T) {
 }
 
 func TestUpdateSettings_RejectsInvalidNotificationEmail(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                     {"email"},
 		"email_notifications_enabled": {"on"},
 		"notification_email":          {"not-an-email"},
@@ -176,17 +176,17 @@ func TestUpdateSettings_RejectsInvalidNotificationEmail(t *testing.T) {
 // any column another request changed in that window, so the handler must write
 // only the fields its section owns.
 func TestUpdateSettings_DoesNotRevertFieldsChangedElsewhere(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
 	// The handler will be handed this stale copy...
 	stale := *user
 
 	// ...while another request renames the account and changes the password.
-	require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.ID).
+	require.NoError(t, repo.DB().Model(&model.User{}).Where("id = ?", user.ID).
 		Updates(map[string]any{"name": "Renamed", "password": "new-hash"}).Error)
 
-	_, updated := postSettings(t, db, &stale, url.Values{
+	_, updated := postSettings(t, repo, &stale, url.Values{
 		"section":               {"push"},
 		"notifications_enabled": {"on"},
 		"notification_time":     {"08:00"},
@@ -199,12 +199,12 @@ func TestUpdateSettings_DoesNotRevertFieldsChangedElsewhere(t *testing.T) {
 
 // Email and push are scheduled independently, so each form owns its own time.
 func TestUpdateSettings_EmailFormSavesItsOwnTime(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationTime = "07:30"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                     {"email"},
 		"email_notifications_enabled": {"on"},
 		"email_notification_time":     {"18:45"},
@@ -216,12 +216,12 @@ func TestUpdateSettings_EmailFormSavesItsOwnTime(t *testing.T) {
 }
 
 func TestUpdateSettings_PushFormLeavesEmailTimeIntact(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.EmailNotificationTime = "18:45"
-	require.NoError(t, db.Save(user).Error)
+	require.NoError(t, repo.DB().Save(user).Error)
 
-	_, updated := postSettings(t, db, user, url.Values{
+	_, updated := postSettings(t, repo, user, url.Values{
 		"section":           {"push"},
 		"notification_time": {"07:30"},
 	})
@@ -231,10 +231,10 @@ func TestUpdateSettings_PushFormLeavesEmailTimeIntact(t *testing.T) {
 }
 
 func TestUpdateSettings_RejectsInvalidEmailNotificationTime(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
-	rec, updated := postSettings(t, db, user, url.Values{
+	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                 {"email"},
 		"email_notification_time": {"7pm"},
 	})
@@ -247,13 +247,13 @@ func TestUpdateSettings_RejectsInvalidEmailNotificationTime(t *testing.T) {
 // snapshot survived the save, the page would show the old settings for up to
 // the cache TTL and look as though nothing had been saved.
 func TestUpdateSettings_InvalidatesCachedUser(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
 
 	userCache := cache.NewUserCache(5 * time.Minute)
 	userCache.Set(*user)
 
-	rec, _ := postSettingsWithCache(t, db, userCache, user, url.Values{
+	rec, _ := postSettingsWithCache(t, repo, userCache, user, url.Values{
 		"section":                     {"email"},
 		"email_notifications_enabled": {"on"},
 	})

@@ -22,7 +22,7 @@ func (a *API) DashboardHandler(c *echo.Context) error {
 
 	// Fetch only relevant readings (active today or overdue, excluding future)
 	// using optimized SQL query
-	readings, err := repository.GetDashboardReadings(a.DB.WithContext(c.Request().Context()), user.ID)
+	readings, err := repository.GetDashboardReadings(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load dashboard data").Wrap(err)
 	}
@@ -30,12 +30,12 @@ func (a *API) DashboardHandler(c *echo.Context) error {
 	// Filter to active/overdue readings and group by plan
 	planGroups := groupReadingsByPlan(readings)
 
-	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
 	}
 
-	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 	}
@@ -90,12 +90,12 @@ func (a *API) DashboardStatsPartial(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
 	}
 
-	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 	}

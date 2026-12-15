@@ -34,7 +34,7 @@ func (a *API) PlansListHandler(c *echo.Context) error {
 	}
 
 	var plans []model.Plan
-	a.DB.WithContext(c.Request().Context()).Preload("Readings").Where("user_id = ?", user.ID).Order("title ASC").Find(&plans)
+	a.Repo.DB().WithContext(c.Request().Context()).Preload("Readings").Where("user_id = ?", user.ID).Order("title ASC").Find(&plans)
 
 	// Separate into in-progress and completed plans
 	var inProgressPlans, completedPlans []model.Plan
@@ -70,12 +70,12 @@ type draftData struct {
 	Readings []views.ManualReading
 }
 
-func getDraftData(c *echo.Context, db *gorm.DB) (string, []views.ManualReading, error) {
+func getDraftData(c *echo.Context, repo *repository.Repo) (string, []views.ManualReading, error) {
 	sess, ok := mw.GetSession(c)
 	if !ok {
 		return "", nil, errors.New("no session")
 	}
-	raw, err := repository.GetSessionDraft(db.WithContext(c.Request().Context()), sess.ID)
+	raw, err := repository.GetSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -93,7 +93,7 @@ func getDraftData(c *echo.Context, db *gorm.DB) (string, []views.ManualReading, 
 	return draft.Title, draft.Readings, nil
 }
 
-func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.ManualReading) error {
+func saveDraftData(c *echo.Context, repo *repository.Repo, title string, readings []views.ManualReading) error {
 	sess, ok := mw.GetSession(c)
 	if !ok {
 		return errors.New("no session")
@@ -105,7 +105,7 @@ func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.
 	if len(data) > maxDraftBytes {
 		return errDraftTooLarge
 	}
-	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
+	if err := repository.SaveSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
 		c.Logger().Error("saving draft", "error", err)
 		return err
 	}
@@ -113,12 +113,12 @@ func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.
 	return nil
 }
 
-func clearDraftData(c *echo.Context, db *gorm.DB) error {
+func clearDraftData(c *echo.Context, repo *repository.Repo) error {
 	sess, ok := mw.GetSession(c)
 	if !ok {
 		return errors.New("no session")
 	}
-	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, ""); err != nil {
+	if err := repository.SaveSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID, ""); err != nil {
 		return err
 	}
 	return nil
@@ -131,7 +131,7 @@ func (a *API) ManualPlanForm(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
 
-	title, readings, err := getDraftData(c, a.DB)
+	title, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -153,11 +153,11 @@ func (a *API) UpdateDraftTitle(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
 	}
 
-	_, readings, err := getDraftData(c, a.DB)
+	_, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
-	if err := saveDraftData(c, a.DB, title, readings); err != nil {
+	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
 		return fmt.Errorf("saving draft: %w", err)
 	}
 	return c.NoContent(http.StatusOK)
@@ -181,7 +181,7 @@ func (a *API) AddDraftReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 	}
 
-	title, readings, err := getDraftData(c, a.DB)
+	title, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -192,7 +192,7 @@ func (a *API) AddDraftReading(c *echo.Context) error {
 	}
 	readings = append(readings, newReading)
 
-	if err := saveDraftData(c, a.DB, title, readings); err != nil {
+	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
 		return fmt.Errorf("saving draft: %w", err)
 	}
 
@@ -207,7 +207,7 @@ func (a *API) GetDraftReading(c *echo.Context) error {
 	}
 
 	id := c.Param("id")
-	_, readings, err := getDraftData(c, a.DB)
+	_, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -228,7 +228,7 @@ func (a *API) GetDraftReadingEdit(c *echo.Context) error {
 	}
 
 	id := c.Param("id")
-	_, readings, err := getDraftData(c, a.DB)
+	_, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -260,7 +260,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 	}
 
-	title, readings, err := getDraftData(c, a.DB)
+	title, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -279,7 +279,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 		return c.NoContent(http.StatusNotFound)
 	}
 
-	if err := saveDraftData(c, a.DB, title, readings); err != nil {
+	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
 		return fmt.Errorf("saving draft: %w", err)
 	}
 
@@ -294,7 +294,7 @@ func (a *API) DeleteDraftReading(c *echo.Context) error {
 	}
 
 	id := c.Param("id")
-	title, readings, err := getDraftData(c, a.DB)
+	title, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
@@ -306,7 +306,7 @@ func (a *API) DeleteDraftReading(c *echo.Context) error {
 		}
 	}
 
-	if err := saveDraftData(c, a.DB, title, newReadings); err != nil {
+	if err := saveDraftData(c, a.Repo, title, newReadings); err != nil {
 		return fmt.Errorf("saving draft: %w", err)
 	}
 
@@ -320,7 +320,7 @@ func (a *API) DeleteDraft(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	if err := clearDraftData(c, a.DB); err != nil {
+	if err := clearDraftData(c, a.Repo); err != nil {
 		return fmt.Errorf("clearing draft: %w", err)
 	}
 	return mutationRedirect(c, "/plans")
@@ -385,7 +385,7 @@ func (a *API) CreateManualPlan(c *echo.Context) error {
 		Status: "active",
 	}
 
-	txErr := a.DB.WithContext(c.Request().Context()).Transaction(func(tx *gorm.DB) error {
+	txErr := a.Repo.DB().WithContext(c.Request().Context()).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(&plan).Error; err != nil {
 			return err
 		}
@@ -477,7 +477,7 @@ func (a *API) CreatePlan(c *echo.Context) error {
 		Status: "processing",
 	}
 
-	if err := a.DB.WithContext(c.Request().Context()).Create(&plan).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Create(&plan).Error; err != nil {
 		_ = a.FS.Remove(tempPath)
 		return render(c, 422, views.CreatePlanFormError(fmt.Errorf("creating plan record: %w", err)))
 	}
@@ -529,7 +529,7 @@ func (a *API) CreatePlan(c *echo.Context) error {
 			p.ErrorMessage = fmt.Sprintf("Failed to save readings: %v", err)
 			d.Save(&p)
 		}
-	}(plan, tempPath, a.FS, a.DB)
+	}(plan, tempPath, a.FS, a.Repo.DB())
 
 	return c.Redirect(http.StatusFound, "/plans")
 }
@@ -547,7 +547,7 @@ func (a *API) RenamePlan(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if err := a.DB.WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		return c.String(http.StatusNotFound, "Plan not found")
 	}
 
@@ -563,7 +563,7 @@ func (a *API) RenamePlan(c *echo.Context) error {
 	}
 
 	plan.Title = newTitle
-	if err := a.DB.WithContext(c.Request().Context()).Save(&plan).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Save(&plan).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update plan").Wrap(err)
 	}
 
@@ -583,11 +583,11 @@ func (a *API) DeletePlan(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if err := a.DB.WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		return c.String(http.StatusNotFound, "Plan not found")
 	}
 
-	if err := a.DB.WithContext(c.Request().Context()).Delete(&plan).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Delete(&plan).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to delete plan").Wrap(err)
 	}
 
@@ -607,7 +607,7 @@ func (a *API) EditPlanForm(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if err := a.DB.WithContext(c.Request().Context()).Preload("Readings").First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Preload("Readings").First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		return c.String(http.StatusNotFound, "Plan not found")
 	}
 
@@ -627,7 +627,7 @@ func (a *API) EditPlan(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if dbErr := a.DB.WithContext(c.Request().Context()).Preload("Readings").First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; dbErr != nil {
+	if dbErr := a.Repo.DB().WithContext(c.Request().Context()).Preload("Readings").First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; dbErr != nil {
 		return c.String(http.StatusNotFound, "Plan not found")
 	}
 
@@ -651,7 +651,7 @@ func (a *API) EditPlan(c *echo.Context) error {
 		return render(c, 422, views.EditPlan(a.Config, &user, plan, errors.New("invalid readings data")))
 	}
 
-	err = a.DB.WithContext(c.Request().Context()).Transaction(func(tx *gorm.DB) error {
+	err = a.Repo.DB().WithContext(c.Request().Context()).Transaction(func(tx *gorm.DB) error {
 		if txErr := tx.Save(&plan).Error; txErr != nil {
 			return txErr
 		}
@@ -734,7 +734,7 @@ func (a *API) APIPlanStatus(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if err := a.DB.WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", id, user.ID).Error; err != nil {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "plan not found"})
 	}
 
@@ -760,7 +760,7 @@ func (a *API) APISaveDraft(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 	}
 
-	title, readings, err := getDraftData(c, a.DB)
+	title, readings, err := getDraftData(c, a.Repo)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get draft").Wrap(err)
 	}
@@ -791,7 +791,7 @@ func (a *API) APISaveDraft(c *echo.Context) error {
 		}
 	}
 
-	if err := saveDraftData(c, a.DB, title, readings); err != nil {
+	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
 		if errors.Is(err, errDraftTooLarge) {
 			return err
 		}
@@ -819,16 +819,16 @@ func (a *API) DeleteReading(c *echo.Context) error {
 	}
 
 	var plan model.Plan
-	if err := a.DB.WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", planID, user.ID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).First(&plan, "id = ? AND user_id = ?", planID, user.ID).Error; err != nil {
 		return c.String(http.StatusNotFound, "Plan not found")
 	}
 
 	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).First(&reading, "id = ? AND plan_id = ?", readingID, planID).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).First(&reading, "id = ? AND plan_id = ?", readingID, planID).Error; err != nil {
 		return c.String(http.StatusNotFound, "Reading not found")
 	}
 
-	if err := a.DB.WithContext(c.Request().Context()).Delete(&reading).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Delete(&reading).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to delete reading").Wrap(err)
 	}
 

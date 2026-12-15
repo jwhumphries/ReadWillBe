@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -10,14 +11,15 @@ import (
 	"time"
 
 	"github.com/spf13/afero"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 	csvservice "readwillbe/internal/service/csv"
 )
 
-func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
+func seedDatabase(ctx context.Context, logger *slog.Logger, repo *repository.Repo, fs afero.Fs) error {
+	db := repo.DB().WithContext(ctx)
 	logger.Info("seeding database")
 
 	// 1. Ensure Test User Exists

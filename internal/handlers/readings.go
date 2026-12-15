@@ -26,7 +26,7 @@ func (a *API) CompleteReading(c *echo.Context) error {
 	}
 
 	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
+	if err := a.Repo.DB().WithContext(c.Request().Context()).
 		Preload("Plan").
 		Joins("JOIN plans ON plans.id = readings.plan_id").
 		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
@@ -38,7 +38,7 @@ func (a *API) CompleteReading(c *echo.Context) error {
 	reading.Status = model.StatusCompleted
 	reading.CompletedAt = &now
 
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 	}
 
@@ -58,7 +58,7 @@ func (a *API) UncompleteReading(c *echo.Context) error {
 	}
 
 	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
+	if err := a.Repo.DB().WithContext(c.Request().Context()).
 		Preload("Plan").
 		Joins("JOIN plans ON plans.id = readings.plan_id").
 		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
@@ -69,7 +69,7 @@ func (a *API) UncompleteReading(c *echo.Context) error {
 	reading.Status = model.StatusPending
 	reading.CompletedAt = nil
 
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 	}
 
@@ -89,7 +89,7 @@ func (a *API) UpdateReading(c *echo.Context) error {
 	}
 
 	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
+	if err := a.Repo.DB().WithContext(c.Request().Context()).
 		Preload("Plan").
 		Joins("JOIN plans ON plans.id = readings.plan_id").
 		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
@@ -108,7 +108,7 @@ func (a *API) UpdateReading(c *echo.Context) error {
 
 	reading.Content = content
 
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
+	if err := a.Repo.DB().WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 	}
 

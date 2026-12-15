@@ -65,7 +65,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 	}
 
 	var count int64
-	a.DB.Model(&model.PushSubscription{}).Where("user_id = ?", user.ID).Count(&count)
+	a.Repo.DB().Model(&model.PushSubscription{}).Where("user_id = ?", user.ID).Count(&count)
 	if count >= MaxSubscriptionsPerUser {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
 	}
@@ -77,7 +77,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 		Auth:     req.Keys.Auth,
 	}
 
-	result := a.DB.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
+	result := a.Repo.DB().Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
 	if result.Error != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(result.Error)
 	}
@@ -99,7 +99,7 @@ func (a *API) RemoveSubscription(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 
-	result := a.DB.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
+	result := a.Repo.DB().Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
 	if result.Error != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(result.Error)
 	}
@@ -114,7 +114,7 @@ func (a *API) RemoveAllSubscriptions(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	result := a.DB.Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
+	result := a.Repo.DB().Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
 	if result.Error != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(result.Error)
 	}

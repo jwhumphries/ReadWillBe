@@ -79,12 +79,12 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	http.DefaultTransport = transport
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
 	user := model.User{Email: "reader@example.com"}
-	require.NoError(t, db.Create(&user).Error)
+	require.NoError(t, repo.DB().Create(&user).Error)
 	for _, host := range []string{"gone.example", "ok.example", "other.example"} {
 		sub := newSubscription(t, user.ID, host)
-		require.NoError(t, db.Create(&sub).Error)
+		require.NoError(t, repo.DB().Create(&sub).Error)
 		user.PushSubscriptions = append(user.PushSubscriptions, sub)
 	}
 
@@ -92,13 +92,13 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	require.NoError(t, err)
 	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
-	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, db, user)
+	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, repo, user)
 
 	assert.Equal(t, []int32{0, 0, 0}, transport.openAtSend, "a response body was still open when the next request was sent")
 	assert.Zero(t, transport.open.Load())
 
 	var endpoints []string
-	require.NoError(t, db.Model(&model.PushSubscription{}).Order("endpoint").Pluck("endpoint", &endpoints).Error)
+	require.NoError(t, repo.DB().Model(&model.PushSubscription{}).Order("endpoint").Pluck("endpoint", &endpoints).Error)
 	assert.Equal(t, []string{"https://ok.example/push", "https://other.example/push"}, endpoints, "the 410 subscription is deleted")
 }
 
@@ -115,11 +115,11 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 	t.Cleanup(gateway.Close)
 	t.Cleanup(func() { close(release) })
 
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
 	user := &model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
-	createUserWithReadingDueToday(t, db, user)
+	createUserWithReadingDueToday(t, repo, user)
 	sub := newSubscriptionAt(t, user.ID, gateway.URL+"/push")
-	require.NoError(t, db.Create(&sub).Error)
+	require.NoError(t, repo.DB().Create(&sub).Error)
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
@@ -129,7 +129,7 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		processNotifications(ctx, slog.New(slog.DiscardHandler), cfg, db, nil, true, now)
+		processNotifications(ctx, slog.New(slog.DiscardHandler), cfg, repo, nil, true, now)
 		close(done)
 	}()
 

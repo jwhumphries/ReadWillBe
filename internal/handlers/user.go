@@ -54,7 +54,7 @@ func (a *API) SignUpWithEmailAndPassword(c *echo.Context) error {
 		return render(c, 422, views.SignUpPage(a.Config, csrf, fmt.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)))
 	}
 
-	if repository.UserExists(email, a.DB) {
+	if repository.UserExists(email, a.Repo.DB()) {
 		return render(c, 422, views.SignUpPage(a.Config, csrf, errors.New("email already registered")))
 	}
 
@@ -70,12 +70,12 @@ func (a *API) SignUpWithEmailAndPassword(c *echo.Context) error {
 		CreatedAt: time.Now(),
 	}
 
-	if dbErr := repository.CreateUser(a.DB, &user); dbErr != nil {
+	if dbErr := repository.CreateUser(a.Repo.DB(), &user); dbErr != nil {
 		wrappedErr := fmt.Errorf("creating user: %w", dbErr)
 		return render(c, 422, views.SignUpPage(a.Config, csrf, wrappedErr))
 	}
 
-	token, err := repository.CreateSession(a.DB.WithContext(c.Request().Context()), user.ID, mw.SessionDuration)
+	token, err := repository.CreateSession(a.Repo.DB().WithContext(c.Request().Context()), user.ID, mw.SessionDuration)
 	if err != nil {
 		return render(c, 422, views.SignUpPage(a.Config, csrf, fmt.Errorf("internal server error: %w", err)))
 	}
@@ -103,7 +103,7 @@ func (a *API) SignInWithEmailAndPassword(c *echo.Context) error {
 		return render(c, 422, views.SignInPage(a.Config, csrf, errors.New("invalid email or password")))
 	}
 
-	user, dbErr := repository.GetUserByEmail(a.DB, email)
+	user, dbErr := repository.GetUserByEmail(a.Repo.DB(), email)
 	if dbErr != nil {
 		a.Hasher.BurnVerify(password)
 		return render(c, 422, views.SignInPage(a.Config, csrf, errors.New("invalid email or password")))
@@ -118,7 +118,7 @@ func (a *API) SignInWithEmailAndPassword(c *echo.Context) error {
 		return render(c, 422, views.SignInPage(a.Config, csrf, errors.New("invalid email or password")))
 	}
 
-	ctxDB := a.DB.WithContext(c.Request().Context())
+	ctxDB := a.Repo.DB().WithContext(c.Request().Context())
 	// A fresh token on every sign-in; drop any session this browser held.
 	if old, cookieErr := c.Request().Cookie(mw.SessionCookieName); cookieErr == nil {
 		_ = repository.DeleteSession(ctxDB, old.Value)
@@ -135,7 +135,7 @@ func (a *API) SignInWithEmailAndPassword(c *echo.Context) error {
 // SignOut ends the session and clears its cookie.
 func (a *API) SignOut(c *echo.Context) error {
 	if cookie, err := c.Request().Cookie(mw.SessionCookieName); err == nil {
-		if err := repository.DeleteSession(a.DB.WithContext(c.Request().Context()), cookie.Value); err != nil {
+		if err := repository.DeleteSession(a.Repo.DB().WithContext(c.Request().Context()), cookie.Value); err != nil {
 			c.Logger().Warn("deleting session on sign-out", "error", err)
 		}
 	}

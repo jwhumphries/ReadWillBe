@@ -87,7 +87,7 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 	}
 
 	if len(updates) > 0 {
-		if err := a.DB.WithContext(c.Request().Context()).Model(&user).Updates(updates).Error; err != nil {
+		if err := a.Repo.DB().WithContext(c.Request().Context()).Model(&user).Updates(updates).Error; err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update settings").Wrap(err)
 		}
 		// Evict the snapshot so the redirect renders what was just saved.

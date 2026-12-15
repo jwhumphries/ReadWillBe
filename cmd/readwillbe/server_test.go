@@ -21,7 +21,7 @@ func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {
 	return &handlers.API{
 		Logger:    slog.New(slog.DiscardHandler),
 		Config:    cfg,
-		DB:        openEmptyTestDB(t),
+		Repo:      setupTestRepo(t),
 		FS:        afero.NewMemMapFs(),
 		UserCache: cache.NewUserCache(5 * time.Minute),
 		Hasher:    newTestHasher(),

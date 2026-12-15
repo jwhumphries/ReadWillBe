@@ -14,9 +14,7 @@ import (
 
 func setupSessionDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db := setupTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.Session{}))
-	return db
+	return testRepo(t).db
 }
 
 func TestSessionLifecycle(t *testing.T) {

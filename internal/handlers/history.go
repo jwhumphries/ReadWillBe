@@ -18,7 +18,7 @@ func (a *API) HistoryHandler(c *echo.Context) error {
 	}
 
 	var readings []model.Reading
-	tx := a.DB.WithContext(c.Request().Context())
+	tx := a.Repo.DB().WithContext(c.Request().Context())
 	tx.Preload("Plan").
 		Where("plan_id IN (?) AND status = ?",
 			tx.Table("plans").Select("id").Where("user_id = ?", user.ID),

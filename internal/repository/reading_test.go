@@ -1,14 +1,11 @@
 package repository
 
 import (
-	"fmt"
-	"strings"
 	"testing"
 	"time"
 
 	"readwillbe/internal/model"
 
-	"github.com/ncruces/go-sqlite3/gormlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -16,23 +13,7 @@ import (
 
 func setupTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	safeName := strings.ReplaceAll(t.Name(), "/", "_")
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", safeName)
-	db, err := gorm.Open(gormlite.Open(dsn), &gorm.Config{})
-	require.NoError(t, err)
-
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-
-	err = db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{})
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-	})
-
-	return db
+	return testRepo(t).db
 }
 
 func createTestUser(t *testing.T, db *gorm.DB, email, password string) *model.User {

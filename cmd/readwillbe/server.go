@@ -26,9 +26,6 @@ import (
 	"readwillbe/internal/repository"
 	"readwillbe/internal/service/push"
 	"readwillbe/static"
-
-	sqlite "github.com/ncruces/go-sqlite3/gormlite"
-	"gorm.io/gorm"
 )
 
 // csrfLookup is where the CSRF middleware finds the submitted token.
@@ -49,26 +46,18 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		time.Local = loc
 	}
 
-	db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
+	repo, err := repository.Open(cfg.DBPath)
 	if err != nil {
 		return fmt.Errorf("opening database: %w", err)
 	}
-
-	sqlDB, err := db.DB()
-	if err != nil {
-		return fmt.Errorf("getting underlying sql.DB: %w", err)
-	}
-
-	sqlDB.SetMaxIdleConns(1)
-	sqlDB.SetMaxOpenConns(1)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-
-	if err := migrateDB(db); err != nil {
-		return fmt.Errorf("migrating database: %w", err)
-	}
+	defer func() {
+		if err := repo.Close(); err != nil {
+			logger.Warn("closing database", "error", err)
+		}
+	}()
 
 	if cfg.SeedDB {
-		if err := seedDatabase(logger, db, appFS); err != nil {
+		if err := seedDatabase(cmd.Context(), logger, repo, appFS); err != nil {
 			return fmt.Errorf("seeding database: %w", err)
 		}
 	}
@@ -80,9 +69,9 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		jobs.Wait()
 	}()
 
-	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, db) })
+	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, repo) })
 
-	jobs.Go(func() { purgeExpiredSessions(ctx, logger, db) })
+	jobs.Go(func() { purgeExpiredSessions(ctx, logger, repo) })
 
 	userCache := cache.NewUserCache(5 * time.Minute)
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
@@ -90,7 +79,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	api := &handlers.API{
 		Logger:    logger,
 		Config:    cfg,
-		DB:        db,
+		Repo:      repo,
 		FS:        appFS,
 		UserCache: userCache,
 		Hasher:    auth.NewDefaultHasher(),
@@ -170,7 +159,7 @@ func newServer(api *handlers.API) *echo.Echo {
 		},
 	}))
 
-	e.Use(mw.UserMiddleware(api.DB, api.UserCache, cfg))
+	e.Use(mw.UserMiddleware(api.Repo, api.UserCache, cfg))
 
 	e.GET("/", api.DashboardHandler)
 	e.GET("/healthz", func(c *echo.Context) error {
@@ -233,11 +222,11 @@ func newServer(api *handlers.API) *echo.Echo {
 }
 
 // purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.
-func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, db *gorm.DB) {
+func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, repo *repository.Repo) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
-		if err := repository.PurgeExpiredSessions(db.WithContext(ctx)); err != nil && ctx.Err() == nil {
+		if err := repository.PurgeExpiredSessions(repo.DB().WithContext(ctx)); err != nil && ctx.Err() == nil {
 			logger.Warn("purging expired sessions", "error", err)
 		}
 		select {
