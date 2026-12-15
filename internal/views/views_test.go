@@ -102,7 +102,7 @@ func TestPlanEditorReadingsFormatEachDateType(t *testing.T) {
 func TestLayoutSignedIn(t *testing.T) {
 	user := &model.User{Name: "Élodie", Email: "e@example.com"}
 
-	html := render(t, History(Page{}, user, nil))
+	html := render(t, HistoryPage(Page{}, user, nil))
 
 	mustContain(t, html,
 		"<title>History - ReadWillBe</title>",
@@ -113,7 +113,7 @@ func TestLayoutSignedIn(t *testing.T) {
 }
 
 func TestLayoutSignedInWithoutAName(t *testing.T) {
-	html := render(t, History(Page{}, &model.User{Email: "e@example.com"}, nil))
+	html := render(t, HistoryPage(Page{}, &model.User{Email: "e@example.com"}, nil))
 
 	mustContain(t, html, `<span class="text-xl"></span>`)
 }
@@ -246,4 +246,18 @@ func TestCalculateProgress(t *testing.T) {
 			t.Errorf("calculateProgress(%d readings) = %d, want %d", len(tt.readings), got, tt.want)
 		}
 	}
+}
+
+func TestHistoryPage(t *testing.T) {
+	zero := render(t, HistoryPage(Page{}, testUser(), nil))
+	mustContain(t, zero, "<title>History - ReadWillBe</title>", "No history yet", `href="/dashboard" class="btn btn-primary"`)
+
+	completed := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	readings := []model.Reading{
+		{ID: 4, Content: "Ps <1>", Plan: model.Plan{Title: "Psalms"}, CompletedAt: &completed},
+		{ID: 5, Content: "Ps 2", Plan: model.Plan{Title: "Psalms"}},
+	}
+	html := render(t, HistoryPage(Page{}, testUser(), readings))
+	mustContain(t, html, "Ps &lt;1&gt;", "Completed: Dec 14, 2026", `action="/reading/4/uncomplete"`, `action="/reading/5/uncomplete"`)
+	mustNotContain(t, html, "No history yet")
 }

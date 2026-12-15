@@ -5,7 +5,7 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
-templ History(cfg Page, user *model.User, readings []model.Reading) {
+templ HistoryPage(cfg Page, user *model.User, readings []model.Reading) {
 	@Layout(cfg, user, "History - ReadWillBe") {
 		<div>
 			<h1 class="text-3xl font-bold mb-6">Reading History</h1>
