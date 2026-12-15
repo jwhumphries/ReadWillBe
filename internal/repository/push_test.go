@@ -49,15 +49,65 @@ func TestPushSubscriptionLifecycle(t *testing.T) {
 	assert.Zero(t, count)
 }
 
-func TestSaveSubscriptionOfAnotherUsersEndpointIsConflict(t *testing.T) {
+func TestSaveSubscriptionAfterUnsubscribeRestoresTheRow(t *testing.T) {
 	repo := testRepo(t)
 	ctx := t.Context()
 	user := createUser(t, repo, "reader@example.com")
-	other := createUser(t, repo, "other@example.com")
+	require.NoError(t, repo.UpdateNotificationSettings(ctx, user.ID, &PushSettings{Enabled: true, Time: "07:00"}, nil))
+	first := &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a", P256DH: "old", Auth: "old"}
+	require.NoError(t, repo.SaveSubscription(ctx, first))
+	require.NoError(t, repo.RemoveSubscription(ctx, user.ID, "https://push.example/a"))
+
+	again := &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a", P256DH: "new", Auth: "new"}
+	require.NoError(t, repo.SaveSubscription(ctx, again))
+
+	assert.Equal(t, first.ID, again.ID)
+	assert.Nil(t, again.DeletedAt)
+	users, err := repo.UsersToNotify(ctx, "07:00")
+	require.NoError(t, err)
+	require.Len(t, users, 1)
+	require.Len(t, users[0].PushSubscriptions, 1)
+	assert.Equal(t, "new", users[0].PushSubscriptions[0].P256DH)
+	assert.Equal(t, "new", users[0].PushSubscriptions[0].Auth)
+}
+
+func TestSaveSubscriptionAfterRemoveAllAndDelete(t *testing.T) {
+	repo := testRepo(t)
+	ctx := t.Context()
+	user := createUser(t, repo, "reader@example.com")
+	sub := &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a"}
+	require.NoError(t, repo.SaveSubscription(ctx, sub))
+
+	require.NoError(t, repo.RemoveAllSubscriptions(ctx, user.ID))
+	require.NoError(t, repo.SaveSubscription(ctx, &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a"}))
+	require.NoError(t, repo.DeleteSubscription(ctx, sub.ID))
 	require.NoError(t, repo.SaveSubscription(ctx, &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a"}))
 
-	err := repo.SaveSubscription(ctx, &model.PushSubscription{UserID: other.ID, Endpoint: "https://push.example/a"})
-	assert.ErrorIs(t, err, ErrConflict)
+	count, err := repo.SubscriptionCount(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), count)
+}
+
+func TestSaveSubscriptionMovesEndpointToNewUser(t *testing.T) {
+	for name, unsubscribeFirst := range map[string]bool{"live": false, "unsubscribed": true} {
+		t.Run(name, func(t *testing.T) {
+			repo := testRepo(t)
+			ctx := t.Context()
+			user := createUser(t, repo, "reader@example.com")
+			other := createUser(t, repo, "other@example.com")
+			for _, u := range []*model.User{user, other} {
+				require.NoError(t, repo.UpdateNotificationSettings(ctx, u.ID, &PushSettings{Enabled: true, Time: "07:00"}, nil))
+			}
+			require.NoError(t, repo.SaveSubscription(ctx, &model.PushSubscription{UserID: user.ID, Endpoint: "https://push.example/a"}))
+			if unsubscribeFirst {
+				require.NoError(t, repo.RemoveSubscription(ctx, user.ID, "https://push.example/a"))
+			}
+
+			require.NoError(t, repo.SaveSubscription(ctx, &model.PushSubscription{UserID: other.ID, Endpoint: "https://push.example/a"}))
+
+			assert.Equal(t, map[uint][]string{other.ID: {"https://push.example/a"}}, subscriptionEndpoints(t, repo, "07:00"))
+		})
+	}
 }
 
 func TestDeleteSubscription(t *testing.T) {
