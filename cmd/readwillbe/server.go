@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -29,16 +30,14 @@ import (
 	"gorm.io/gorm"
 )
 
+// render writes into a buffer first, so a render error becomes a clean 500
+// through the error handler instead of a truncated page.
 func render(ctx *echo.Context, status int, t templ.Component) error {
-	ctx.Response().WriteHeader(status)
-
-	err := t.Render(ctx.Request().Context(), ctx.Response())
-	if err != nil {
-		logrus.Errorf("Failed to render template: %v", err)
-		return ctx.String(http.StatusInternalServerError, "failed to render response template")
+	var buf bytes.Buffer
+	if err := t.Render(ctx.Request().Context(), &buf); err != nil {
+		return fmt.Errorf("render: %w", err)
 	}
-
-	return nil
+	return ctx.HTMLBlob(status, buf.Bytes())
 }
 
 func runServer(_ *cobra.Command, _ []string) error {
