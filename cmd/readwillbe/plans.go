@@ -117,7 +117,7 @@ func manualPlanForm(cfg model.Config) echo.HandlerFunc {
 
 		title, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 		return render(c, 200, views.ManualPlanCreate(cfg, &user, title, readings, nil))
 	}
@@ -140,10 +140,10 @@ func updateDraftTitle() echo.HandlerFunc {
 
 		_, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 		if err := saveDraftData(c, title, readings); err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("saving draft: %w", err)
 		}
 		return c.NoContent(http.StatusOK)
 	}
@@ -169,7 +169,7 @@ func addDraftReading() echo.HandlerFunc {
 
 		title, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 		newReading := views.ManualReading{
 			ID:      fmt.Sprintf("%d", len(readings)+1),
@@ -179,7 +179,7 @@ func addDraftReading() echo.HandlerFunc {
 		readings = append(readings, newReading)
 
 		if err := saveDraftData(c, title, readings); err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("saving draft: %w", err)
 		}
 
 		return render(c, 200, views.ManualPlanForm(title, readings, nil))
@@ -196,7 +196,7 @@ func getDraftReading() echo.HandlerFunc {
 		id := c.Param("id")
 		_, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 
 		for _, r := range readings {
@@ -218,7 +218,7 @@ func getDraftReadingEdit() echo.HandlerFunc {
 		id := c.Param("id")
 		_, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 
 		for _, r := range readings {
@@ -251,7 +251,7 @@ func updateDraftReading() echo.HandlerFunc {
 
 		title, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 
 		var updated *views.ManualReading
@@ -269,7 +269,7 @@ func updateDraftReading() echo.HandlerFunc {
 		}
 
 		if err := saveDraftData(c, title, readings); err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("saving draft: %w", err)
 		}
 
 		return render(c, 200, views.ManualReadingRow(*updated))
@@ -286,7 +286,7 @@ func deleteDraftReading() echo.HandlerFunc {
 		id := c.Param("id")
 		title, readings, err := getDraftData(c)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading draft: %w", err)
 		}
 
 		newReadings := make([]views.ManualReading, 0, len(readings))
@@ -297,7 +297,7 @@ func deleteDraftReading() echo.HandlerFunc {
 		}
 
 		if err := saveDraftData(c, title, newReadings); err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("saving draft: %w", err)
 		}
 
 		return render(c, 200, views.ManualPlanForm(title, newReadings, nil))
@@ -312,7 +312,7 @@ func deleteDraft() echo.HandlerFunc {
 		}
 
 		if err := clearDraftData(c); err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("clearing draft: %w", err)
 		}
 		return c.Redirect(http.StatusFound, "/plans")
 	}
@@ -558,7 +558,7 @@ func renamePlan(db *gorm.DB) echo.HandlerFunc {
 
 		plan.Title = newTitle
 		if err := db.WithContext(c.Request().Context()).Save(&plan).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to update plan")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update plan").Wrap(err)
 		}
 
 		return c.Redirect(http.StatusFound, "/plans")
@@ -583,7 +583,7 @@ func deletePlan(db *gorm.DB) echo.HandlerFunc {
 		}
 
 		if err := db.WithContext(c.Request().Context()).Delete(&plan).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to delete plan")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to delete plan").Wrap(err)
 		}
 
 		return c.Redirect(http.StatusFound, "/plans")
@@ -763,7 +763,7 @@ func apiSaveDraft() echo.HandlerFunc {
 
 		title, readings, err := getDraftData(c)
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to get draft"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get draft").Wrap(err)
 		}
 
 		// Update title if provided
@@ -793,7 +793,7 @@ func apiSaveDraft() echo.HandlerFunc {
 		}
 
 		if err := saveDraftData(c, title, readings); err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to save draft"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to save draft").Wrap(err)
 		}
 
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
@@ -828,7 +828,7 @@ func deleteReading(db *gorm.DB) echo.HandlerFunc {
 		}
 
 		if err := db.WithContext(c.Request().Context()).Delete(&reading).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to delete reading")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to delete reading").Wrap(err)
 		}
 
 		return c.NoContent(http.StatusOK)

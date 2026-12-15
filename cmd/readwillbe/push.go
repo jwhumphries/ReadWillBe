@@ -78,7 +78,7 @@ func saveSubscription(db *gorm.DB) echo.HandlerFunc {
 
 		result := db.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
 		if result.Error != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to save subscription"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(result.Error)
 		}
 
 		return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})
@@ -101,7 +101,7 @@ func removeSubscription(db *gorm.DB) echo.HandlerFunc {
 
 		result := db.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
 		if result.Error != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to remove subscription"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(result.Error)
 		}
 
 		return c.JSON(http.StatusOK, map[string]string{"status": "unsubscribed"})
@@ -117,7 +117,7 @@ func removeAllSubscriptions(db *gorm.DB) echo.HandlerFunc {
 
 		result := db.Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
 		if result.Error != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to remove subscriptions"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(result.Error)
 		}
 
 		return c.JSON(http.StatusOK, map[string]string{"status": "all unsubscribed"})

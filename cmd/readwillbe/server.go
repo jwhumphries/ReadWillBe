@@ -83,11 +83,7 @@ func runServer(_ *cobra.Command, _ []string) error {
 		return c.Blob(http.StatusOK, "application/javascript", data)
 	})
 
-	origErrHandler := e.HTTPErrorHandler
-	e.HTTPErrorHandler = func(c *echo.Context, err error) {
-		logrus.Error(err)
-		origErrHandler(c, err)
-	}
+	e.HTTPErrorHandler = errorHandler(logrus.StandardLogger())
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.BodyLimit(11 * 1024 * 1024)) // 11MB
