@@ -9,7 +9,8 @@
       "customizations": [
         {"argument": "appName", "default": "readwillbe"},
         {"argument": "templ", "default": "true"},
-        {"argument": "dataDir", "default": "/data"}
+        {"argument": "dataDir", "default": "/data"},
+        {"argument": "goInclude", "default": "internal/static/serviceWorker.js"}
       ]
     }
   ]

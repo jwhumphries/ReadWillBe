@@ -39,7 +39,7 @@ func (a *API) DashboardHandler(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 	}
 
-	return render(c, 200, views.Dashboard(a.Config, &user, planGroups, weeklyCount, monthlyCount))
+	return render(c, 200, views.Dashboard(a.page(), &user, planGroups, weeklyCount, monthlyCount))
 }
 
 func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {

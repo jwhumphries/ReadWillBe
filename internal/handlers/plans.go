@@ -48,7 +48,7 @@ func (a *API) PlansListHandler(c *echo.Context) error {
 		}
 	}
 
-	return render(c, 200, views.PlansList(a.Config, &user, inProgressPlans, completedPlans))
+	return render(c, 200, views.PlansList(a.page(), &user, inProgressPlans, completedPlans))
 }
 
 // CreatePlanForm renders the CSV plan upload form.
@@ -58,7 +58,7 @@ func (a *API) CreatePlanForm(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
 
-	return render(c, 200, views.CreatePlanForm(a.Config, &user, nil))
+	return render(c, 200, views.CreatePlanForm(a.page(), &user, nil))
 }
 
 // maxDraftBytes caps the encoded draft stored on a session row.
@@ -137,7 +137,7 @@ func (a *API) ManualPlanForm(c *echo.Context) error {
 	if err != nil {
 		return fmt.Errorf("loading draft: %w", err)
 	}
-	return render(c, 200, views.ManualPlanCreate(a.Config, &user, title, readings, nil))
+	return render(c, 200, views.ManualPlanCreate(a.page(), &user, title, readings, nil))
 }
 
 // UpdateDraftTitle saves the draft plan's title.
@@ -346,7 +346,7 @@ func (a *API) CreateManualPlan(c *echo.Context) error {
 		Content string `json:"content"`
 	}
 	if err := json.Unmarshal([]byte(readingsJSON), &formReadings); err != nil {
-		return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, nil, errors.New("invalid readings data")))
+		return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, nil, errors.New("invalid readings data")))
 	}
 
 	// Convert to ManualReading for error display
@@ -356,22 +356,22 @@ func (a *API) CreateManualPlan(c *echo.Context) error {
 	}
 
 	if title == "" {
-		return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, draftReadings, errors.New("plan title is required")))
+		return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, draftReadings, errors.New("plan title is required")))
 	}
 
 	if csvservice.IsFormulaInjection(title) {
-		return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, draftReadings, errors.New("title cannot start with formula characters (=, +, -, @)")))
+		return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, draftReadings, errors.New("title cannot start with formula characters (=, +, -, @)")))
 	}
 
 	if len(formReadings) == 0 {
-		return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, draftReadings, errors.New("at least one reading is required")))
+		return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, draftReadings, errors.New("at least one reading is required")))
 	}
 
 	readings := make([]model.Reading, 0, len(formReadings))
 	for _, mr := range formReadings {
 		parsedDate, dateType, parseErr := csvservice.ParseDate(mr.Date)
 		if parseErr != nil {
-			return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, draftReadings, fmt.Errorf("invalid date: %s: %w", mr.Date, parseErr)))
+			return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, draftReadings, fmt.Errorf("invalid date: %s: %w", mr.Date, parseErr)))
 		}
 		readings = append(readings, model.Reading{
 			Date:     parsedDate,
@@ -388,7 +388,7 @@ func (a *API) CreateManualPlan(c *echo.Context) error {
 	}
 
 	if txErr := a.Repo.CreatePlan(c.Request().Context(), &plan, readings); txErr != nil {
-		return render(c, 422, views.ManualPlanCreate(a.Config, &user, title, draftReadings, fmt.Errorf("creating plan: %w", txErr)))
+		return render(c, 422, views.ManualPlanCreate(a.page(), &user, title, draftReadings, fmt.Errorf("creating plan: %w", txErr)))
 	}
 
 	return c.Redirect(http.StatusFound, "/plans")
@@ -592,7 +592,7 @@ func (a *API) EditPlanForm(c *echo.Context) error {
 		return planLookupError(err)
 	}
 
-	return render(c, 200, views.EditPlan(a.Config, &user, plan, nil))
+	return render(c, 200, views.EditPlan(a.page(), &user, plan, nil))
 }
 
 // EditPlan saves a plan's title and readings.
@@ -615,10 +615,10 @@ func (a *API) EditPlan(c *echo.Context) error {
 
 	title := c.FormValue("title")
 	if title == "" {
-		return render(c, 422, views.EditPlan(a.Config, &user, plan, errors.New("plan title is required")))
+		return render(c, 422, views.EditPlan(a.page(), &user, plan, errors.New("plan title is required")))
 	}
 	if csvservice.IsFormulaInjection(title) {
-		return render(c, 422, views.EditPlan(a.Config, &user, plan, errors.New("title cannot start with formula characters (=, +, -, @)")))
+		return render(c, 422, views.EditPlan(a.page(), &user, plan, errors.New("title cannot start with formula characters (=, +, -, @)")))
 	}
 
 	plan.Title = title
@@ -630,7 +630,7 @@ func (a *API) EditPlan(c *echo.Context) error {
 		Content string `json:"content"`
 	}
 	if jsonErr := json.Unmarshal([]byte(readingsJSON), &formReadings); jsonErr != nil {
-		return render(c, 422, views.EditPlan(a.Config, &user, plan, errors.New("invalid readings data")))
+		return render(c, 422, views.EditPlan(a.page(), &user, plan, errors.New("invalid readings data")))
 	}
 
 	edit := repository.PlanEdit{Title: title}
@@ -683,7 +683,7 @@ func (a *API) EditPlan(c *echo.Context) error {
 	}
 
 	if err != nil {
-		return render(c, 422, views.EditPlan(a.Config, &user, plan, fmt.Errorf("updating plan: %w", err)))
+		return render(c, 422, views.EditPlan(a.page(), &user, plan, fmt.Errorf("updating plan: %w", err)))
 	}
 
 	return c.Redirect(http.StatusFound, "/plans")

@@ -37,6 +37,9 @@ type Config struct {
 	// SecureCookies marks the session and CSRF cookies Secure. Set it
 	// wherever the app is reached over https, including behind a TLS ingress.
 	SecureCookies bool `mapstructure:"secure_cookies"`
+	// DevReloadURL is pinged by dev builds once the server listens, so Vite
+	// reloads the browser. Ignored by release builds.
+	DevReloadURL string `mapstructure:"dev_reload_url"`
 
 	// Email configuration (mutually exclusive: set EITHER SMTP OR Resend)
 	EmailProvider string `mapstructure:"email_provider"` // "smtp" or "resend" (empty = disabled)
@@ -88,6 +91,7 @@ func Read(fsys afero.Fs, file string, flags *pflag.FlagSet) (Config, error) {
 	v.SetDefault("vapid_private_key", "")
 	v.SetDefault("hostname", "")
 	v.SetDefault("secure_cookies", false)
+	v.SetDefault("dev_reload_url", "")
 	v.SetDefault("email_provider", "")
 	v.SetDefault("smtp_host", "")
 	v.SetDefault("smtp_port", 587)

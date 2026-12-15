@@ -1,28 +1,21 @@
 package views
 
 import (
-	"fmt"
-	"github.com/jwhumphries/readwillbe/internal/config"
 	"github.com/jwhumphries/readwillbe/internal/model"
 	"github.com/jwhumphries/readwillbe/version"
 	"strings"
 )
 
-func versionedPath(path string) string {
-	return fmt.Sprintf("%s?version=%s", path, version.Version)
-}
-
-templ Layout(cfg config.Config, user *model.User, title string) {
+templ Layout(cfg Page, user *model.User, title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1"/>
 			<title>{ title }</title>
-			<link href={ versionedPath("/static/css/main.css") } rel="stylesheet"/>
-			<script src="https://unpkg.com/htmx.org@2.0.4"></script>
-			<script src={ versionedPath("/static/push-setup.js") }></script>
-			<script src={ versionedPath("/static/js/bundle.js") } defer></script>
+			if cfg.Assets != nil {
+				@cfg.Assets
+			}
 		</head>
 		<body class="flex flex-col min-h-screen" data-theme="booky">
 			<a href="#main-content" class="btn btn-sm btn-primary absolute top-2 left-2 z-[100] -translate-y-[200%] focus:translate-y-0 focus:ring-4 focus:ring-primary transition-transform">Skip to content</a>
