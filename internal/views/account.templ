@@ -5,7 +5,7 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
 
-templ Account(cfg Page, user *model.User) {
+templ AccountPage(cfg Page, user *model.User) {
 	@Layout(cfg, user, "Account - ReadWillBe") {
 		<div class="max-w-2xl mx-auto space-y-6">
 			<h1 class="text-3xl font-bold">Account Settings</h1>
@@ -59,7 +59,7 @@ templ Account(cfg Page, user *model.User) {
 								id="notification_time"
 								name="notification_time"
 								value={ user.NotificationTime }
-								class="input input-bordered w-full"
+								class="input w-full"
 							/>
 						</div>
 						<div class="card-actions justify-end">
@@ -132,7 +132,7 @@ templ Account(cfg Page, user *model.User) {
 									id="email_notification_time"
 									name="email_notification_time"
 									value={ user.EmailNotificationTime }
-									class="input input-bordered w-full"
+									class="input w-full"
 								/>
 							</div>
 							<div class="space-y-1">
@@ -143,7 +143,7 @@ templ Account(cfg Page, user *model.User) {
 									name="notification_email"
 									value={ user.NotificationEmail }
 									placeholder={ user.Email }
-									class="input input-bordered w-full"
+									class="input w-full"
 								/>
 								<p class="text-xs opacity-70">Leave blank to use your account email</p>
 							</div>
@@ -165,7 +165,7 @@ templ Account(cfg Page, user *model.User) {
 										id="test-email-input"
 										name="email"
 										value={ user.GetNotificationEmail() }
-										class="input input-bordered input-sm w-full"
+										class="input input-sm w-full"
 									/>
 								</div>
 								<button type="submit" class="btn btn-outline btn-sm">

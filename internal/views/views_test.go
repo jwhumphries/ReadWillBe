@@ -261,3 +261,22 @@ func TestHistoryPage(t *testing.T) {
 	mustContain(t, html, "Ps &lt;1&gt;", "Completed: Dec 14, 2026", `action="/reading/4/uncomplete"`, `action="/reading/5/uncomplete"`)
 	mustNotContain(t, html, "No history yet")
 }
+
+func TestAccountPage(t *testing.T) {
+	zero := render(t, AccountPage(Page{}, &model.User{}))
+	mustContain(t, zero, "<title>Account - ReadWillBe</title>", `id="subscription-badge"`, "alert-info", `class="input w-full"`)
+	mustNotContain(t, zero, "Email Notifications", "checked")
+
+	page := Page{}
+	page.VAPIDPublicKey = "vapid-key"
+	page.EmailProvider = "smtp"
+	user := testUser()
+	user.NotificationsEnabled = true
+	user.NotificationTime = "07:30"
+	user.NotificationEmail = "n@example.com"
+	html := render(t, AccountPage(page, user))
+	mustContain(t, html,
+		`<a href="/account" class="menu-active">`, `<a href="/account" class="menu-active">`, `data-vapid-key="vapid-key"`, `value="07:30"`, `name="notifications_enabled" checked`,
+		"Email Notifications", `value="n@example.com"`, `class="input input-sm w-full"`,
+	)
+}
