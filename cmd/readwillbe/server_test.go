@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -18,6 +20,7 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/cache"
 	"github.com/jwhumphries/readwillbe/internal/config"
 	"github.com/jwhumphries/readwillbe/internal/handlers"
+	"github.com/jwhumphries/readwillbe/internal/service/push"
 )
 
 func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {
@@ -64,6 +67,7 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"GET /dashboard",
 		"GET /healthz",
 		"GET /history",
+		"GET /icons/*",
 		"GET /notifications/count",
 		"GET /notifications/dropdown",
 		"GET /partials/dashboard-stats",
@@ -73,6 +77,7 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"GET /plans/create-manual",
 		"GET /serviceWorker.js",
 		"GET /static/assets/*",
+		"HEAD /icons/*",
 		"HEAD /serviceWorker.js",
 		"HEAD /static/assets/*",
 		"POST /account/settings",
@@ -213,5 +218,41 @@ func TestNewServer_SameOriginRequestsGetNoCSRFCookie(t *testing.T) {
 	}
 	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
 		t.Errorf("cookies = %v, want none", cookies)
+	}
+}
+
+func TestNewServer_ServesNotificationIcons(t *testing.T) {
+	e := newTestServer(t, newTestAPI(t, config.Config{}))
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/serviceWorker.js", nil))
+	paths := regexp.MustCompile(`'(/[^']+\.png)'`).FindAllStringSubmatch(rec.Body.String(), -1)
+	if len(paths) != 2 {
+		t.Fatalf("service worker icon paths = %q, want the icon and the badge", paths)
+	}
+	var icons []string
+	for _, m := range paths {
+		icons = append(icons, m[1])
+	}
+	payload := push.Payload("https://example.com")
+	for _, key := range []string{"icon", "badge"} {
+		u, err := url.Parse(payload[key].(string))
+		if err != nil {
+			t.Fatalf("payload %s: %v", key, err)
+		}
+		icons = append(icons, u.Path)
+	}
+
+	for _, path := range icons {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s %s: status = %d, want %d", method, path, rec.Code, http.StatusOK)
+			}
+			if got := rec.Header().Get(echo.HeaderContentType); got != "image/png" {
+				t.Errorf("%s %s: Content-Type = %q, want image/png", method, path, got)
+			}
+		}
 	}
 }

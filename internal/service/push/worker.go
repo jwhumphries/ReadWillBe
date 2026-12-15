@@ -144,22 +144,24 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.C
 	}
 }
 
-// SendPushNotification dispatches the daily-reading push payload to every
-// stored subscription for user, deleting any subscriptions the push gateway
-// reports as gone.
-func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, user model.User) {
-	baseURL := cfg.BaseURL()
-	payload := map[string]interface{}{
+// Payload is the daily-reading notification the service worker shows.
+func Payload(baseURL string) map[string]any {
+	return map[string]any{
 		"title": "ReadWillBe",
 		"body":  "You have readings due today!",
-		"icon":  baseURL + "/static/icon-192.png",
-		"badge": baseURL + "/static/badge-128.png",
+		"icon":  baseURL + "/icons/icon-192.png",
+		"badge": baseURL + "/icons/badge-128.png",
 		"data": map[string]string{
 			"url": "/",
 		},
 	}
+}
 
-	payloadBytes, err := json.Marshal(payload)
+// SendPushNotification dispatches the daily-reading push payload to every
+// stored subscription for user, deleting any subscriptions the push gateway
+// reports as gone.
+func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, user model.User) {
+	payloadBytes, err := json.Marshal(Payload(cfg.BaseURL()))
 	if err != nil {
 		logger.Error("marshaling push payload", "error", err)
 		return

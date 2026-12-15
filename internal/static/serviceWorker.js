@@ -15,8 +15,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'ReadWillBe';
   const options = {
     body: data.body || '',
-    icon: data.icon || '/static/icon-192.png',
-    badge: data.badge || '/static/badge-128.png',
+    icon: data.icon || '/icons/icon-192.png',
+    badge: data.badge || '/icons/badge-128.png',
     data: data.data || { url: '/' },
     vibrate: [200, 100, 200],
     requireInteraction: false,

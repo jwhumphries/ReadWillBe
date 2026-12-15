@@ -28,10 +28,11 @@ The lint configs (`.golangci.yml`, `frontend/eslint.config.js`) and
 
 ## Deviations from app-base
 
-- **Service worker outside Vite.** `internal/static/serviceWorker.js` is
+- **Service worker and push icons outside Vite.** `internal/static/serviceWorker.js` is
   embedded by `sw.go` and served at `/serviceWorker.js` (root scope for push
-  notifications). The Dagger Go source filter drops non-Go files, so
-  `dagger.json` lists it in `goInclude`.
+  notifications); the notification icons in `internal/static/icons/` are
+  served at `/icons/`. The Dagger Go source filter drops non-Go files, so
+  `dagger.json` lists both in `goInclude` (comma-separated).
 - **`chownData` is off.** There is no fly volume; the release image runs the
   binary as the non-root user and the chart's `fsGroup` makes `/data`
   writable.

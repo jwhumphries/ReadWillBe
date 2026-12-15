@@ -121,6 +121,11 @@ func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 	getOrHead := []string{http.MethodGet, http.MethodHead}
 	e.Match(getOrHead, static.Base+"assets/*", echo.WrapHandler(assets))
 	e.Match(getOrHead, "/serviceWorker.js", echo.WrapHandler(static.ServiceWorkerHandler()))
+	icons, err := static.IconHandler()
+	if err != nil {
+		return nil, fmt.Errorf("notification icons: %w", err)
+	}
+	e.Match(getOrHead, static.IconsPath+"*", echo.WrapHandler(icons))
 
 	e.HTTPErrorHandler = api.ErrorHandler
 
