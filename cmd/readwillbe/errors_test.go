@@ -1,24 +1,71 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 
 	"github.com/labstack/echo/v5"
-	"github.com/sirupsen/logrus"
-	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 var errBoom = errors.New("disk on fire")
 
-func newErrorTestServer(t *testing.T) (*echo.Echo, *logtest.Hook) {
+type logEntry struct {
+	Level slog.Level
+	Attrs map[string]any
+}
+
+// logRecorder is a slog.Handler that keeps every record for assertions.
+type logRecorder struct {
+	mu      sync.Mutex
+	entries []logEntry
+}
+
+func newLogRecorder() (*slog.Logger, *logRecorder) {
+	r := &logRecorder{}
+	return slog.New(r), r
+}
+
+func (r *logRecorder) Enabled(context.Context, slog.Level) bool { return true }
+
+func (r *logRecorder) Handle(_ context.Context, rec slog.Record) error {
+	attrs := map[string]any{}
+	rec.Attrs(func(a slog.Attr) bool {
+		attrs[a.Key] = a.Value.Any()
+		return true
+	})
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.entries = append(r.entries, logEntry{Level: rec.Level, Attrs: attrs})
+	return nil
+}
+
+func (r *logRecorder) WithAttrs([]slog.Attr) slog.Handler { return r }
+
+func (r *logRecorder) WithGroup(string) slog.Handler { return r }
+
+func (r *logRecorder) AllEntries() []logEntry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]logEntry(nil), r.entries...)
+}
+
+func (r *logRecorder) LastEntry() logEntry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.entries[len(r.entries)-1]
+}
+
+func newErrorTestServer(t *testing.T) (*echo.Echo, *logRecorder) {
 	t.Helper()
-	logger, hook := logtest.NewNullLogger()
+	logger, hook := newLogRecorder()
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler(logger)
 	fail := func(_ *echo.Context) error { return errBoom }
@@ -52,14 +99,14 @@ func TestErrorHandlerLogsUnknownErrorWithCause(t *testing.T) {
 
 	require.Len(t, hook.AllEntries(), 1)
 	entry := hook.LastEntry()
-	assert.Equal(t, logrus.ErrorLevel, entry.Level)
-	assert.ErrorIs(t, entry.Data[logrus.ErrorKey].(error), errBoom)
-	assert.Equal(t, http.StatusInternalServerError, entry.Data["status"])
-	assert.Equal(t, "/fail", entry.Data["path"])
+	assert.Equal(t, slog.LevelError, entry.Level)
+	assert.ErrorIs(t, entry.Attrs["error"].(error), errBoom)
+	assert.Equal(t, int64(http.StatusInternalServerError), entry.Attrs["status"])
+	assert.Equal(t, "/fail", entry.Attrs["path"])
 }
 
 func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
-	logger, hook := logtest.NewNullLogger()
+	logger, hook := newLogRecorder()
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler(logger)
 	e.POST("/x", func(_ *echo.Context) error {
@@ -71,7 +118,7 @@ func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Equal(t, "Failed to update plan", rec.Body.String())
 	require.Len(t, hook.AllEntries(), 1)
-	assert.ErrorIs(t, hook.LastEntry().Data[logrus.ErrorKey].(error), errBoom)
+	assert.ErrorIs(t, hook.LastEntry().Attrs["error"].(error), errBoom)
 }
 
 func TestErrorHandlerDoesNotLog4xx(t *testing.T) {
@@ -142,7 +189,7 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	logger, hook := logtest.NewNullLogger()
+	logger, hook := newLogRecorder()
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler(logger)
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
@@ -158,5 +205,5 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Header().Get("HX-Trigger"), "Failed to load weekly stats")
 	require.Len(t, hook.AllEntries(), 1)
-	assert.Contains(t, hook.LastEntry().Data[logrus.ErrorKey].(error).Error(), "closed")
+	assert.Contains(t, hook.LastEntry().Attrs["error"].(error).Error(), "closed")
 }

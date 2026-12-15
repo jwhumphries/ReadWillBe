@@ -9,7 +9,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"gorm.io/gorm"
 
@@ -84,14 +83,14 @@ func getDraftData(c *echo.Context, db *gorm.DB) (string, []views.ManualReading, 
 	var draft draftData
 	if raw != "" {
 		if err := json.Unmarshal([]byte(raw), &draft); err != nil {
-			logrus.Errorf("getDraftData: failed to decode draft: %v", err)
+			c.Logger().Error("decoding draft", "error", err)
 			return "", nil, err
 		}
 	}
 	if draft.Readings == nil {
 		draft.Readings = []views.ManualReading{}
 	}
-	logrus.Debugf("getDraftData: title=%q, readings=%d", draft.Title, len(draft.Readings))
+	c.Logger().Debug("loaded draft", "title", draft.Title, "readings", len(draft.Readings))
 	return draft.Title, draft.Readings, nil
 }
 
@@ -108,10 +107,10 @@ func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.
 		return errDraftTooLarge
 	}
 	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
-		logrus.Errorf("saveDraftData: failed to save draft: %v", err)
+		c.Logger().Error("saving draft", "error", err)
 		return err
 	}
-	logrus.Debugf("saveDraftData: saved title=%q, readings=%d", title, len(readings))
+	c.Logger().Debug("saved draft", "title", title, "readings", len(readings))
 	return nil
 }
 

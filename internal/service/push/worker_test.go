@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -85,10 +86,10 @@ func TestProcessNotifications_SendsEmailAtEmailTime(t *testing.T) {
 
 	emails := &recordingEmailService{}
 
-	processNotifications(t.Context(), model.Config{}, db, emails, false, atClock(t, "07:00"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "07:00"))
 	assert.Empty(t, emails.digests, "the push time must not trigger the email digest")
 
-	processNotifications(t.Context(), model.Config{}, db, emails, false, atClock(t, "18:30"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "18:30"))
 	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
 }
 
@@ -102,7 +103,7 @@ func TestProcessNotifications_SendsEmailWithoutPushTime(t *testing.T) {
 	})
 
 	emails := &recordingEmailService{}
-	processNotifications(t.Context(), model.Config{}, db, emails, false, atClock(t, "06:15"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "06:15"))
 
 	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
 }
@@ -115,7 +116,7 @@ func TestProcessNotifications_SkipsDisabledEmail(t *testing.T) {
 	})
 
 	emails := &recordingEmailService{}
-	processNotifications(t.Context(), model.Config{}, db, emails, false, atClock(t, "06:15"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "06:15"))
 
 	assert.Empty(t, emails.digests)
 }
@@ -127,7 +128,7 @@ func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		RunNotificationWorker(ctx, cfg, db)
+		RunNotificationWorker(ctx, slog.New(slog.DiscardHandler), cfg, db)
 		close(done)
 	}()
 
@@ -149,7 +150,7 @@ func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {
 func TestRunNotificationWorker_ReturnsWhenUnconfigured(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
-		RunNotificationWorker(t.Context(), model.Config{}, nil)
+		RunNotificationWorker(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, nil)
 		close(done)
 	}()
 

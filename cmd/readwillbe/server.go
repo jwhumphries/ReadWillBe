@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,7 +18,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -46,7 +46,7 @@ func render(ctx *echo.Context, status int, t templ.Component) error {
 }
 
 func runServer(cmd *cobra.Command, _ []string) error {
-	configureLogging()
+	logger := newLogger(viper.GetString("log_level"))
 
 	tz := viper.GetString("tz")
 	if tz != "" {
@@ -63,6 +63,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	}
 
 	e := echo.New()
+	e.Logger = logger
 
 	// Disable caching for static assets in dev mode
 	if !cfg.IsProduction() {
@@ -87,7 +88,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 		return c.Blob(http.StatusOK, "application/javascript", data)
 	})
 
-	e.HTTPErrorHandler = errorHandler(logrus.StandardLogger())
+	e.HTTPErrorHandler = errorHandler(logger)
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.BodyLimit(11 * 1024 * 1024)) // 11MB
@@ -127,7 +128,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 		},
 		ErrorHandler: func(c *echo.Context, _ error) error {
 			if cfg.IsProduction() && c.Request().TLS == nil {
-				logrus.Error("CSRF validation failed: secure cookies are enabled (GO_ENV=production) but request is not HTTPS. Either use HTTPS or set GO_ENV to something other than 'production' or 'prod'")
+				logger.Error("csrf validation failed: secure cookies are enabled (GO_ENV=production) but the request is not https; use https or set GO_ENV to something other than production or prod")
 			}
 			return echo.NewHTTPError(http.StatusForbidden, "invalid csrf token")
 		},
@@ -140,8 +141,8 @@ func runServer(cmd *cobra.Command, _ []string) error {
 		Skipper: func(c *echo.Context) bool {
 			return c.Request().URL.Path == "/healthz"
 		},
-		LogValuesFunc: func(_ *echo.Context, v middleware.RequestLoggerValues) error {
-			fmt.Printf("method=%s, uri=%s, status=%d\n", v.Method, v.URI, v.Status)
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			logger.InfoContext(c.Request().Context(), "request", "method", v.Method, "uri", v.URI, "status", v.Status)
 			return nil
 		},
 	}))
@@ -166,7 +167,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 
 	if cfg.SeedDB {
 		appFS := afero.NewOsFs()
-		if err := seedDatabase(db, appFS); err != nil {
+		if err := seedDatabase(logger, db, appFS); err != nil {
 			return errors.Wrap(err, "seeding database")
 		}
 	}
@@ -178,9 +179,9 @@ func runServer(cmd *cobra.Command, _ []string) error {
 		jobs.Wait()
 	}()
 
-	jobs.Go(func() { push.RunNotificationWorker(ctx, cfg, db) })
+	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, db) })
 
-	jobs.Go(func() { purgeExpiredSessions(ctx, db) })
+	jobs.Go(func() { purgeExpiredSessions(ctx, logger, db) })
 
 	userCache := cache.NewUserCache(5 * time.Minute)
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
@@ -250,12 +251,12 @@ func runServer(cmd *cobra.Command, _ []string) error {
 }
 
 // purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.
-func purgeExpiredSessions(ctx context.Context, db *gorm.DB) {
+func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, db *gorm.DB) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
 		if err := repository.PurgeExpiredSessions(db.WithContext(ctx)); err != nil && ctx.Err() == nil {
-			logrus.Warnf("Failed to purge expired sessions: %v", err)
+			logger.Warn("purging expired sessions", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -265,12 +266,12 @@ func purgeExpiredSessions(ctx context.Context, db *gorm.DB) {
 	}
 }
 
-func configureLogging() {
-	level := viper.GetString("log_level")
-	parsedLevel, err := logrus.ParseLevel(level)
-	if err != nil {
-		logrus.SetLevel(logrus.InfoLevel)
-	} else {
-		logrus.SetLevel(parsedLevel)
+// newLogger returns the process logger, writing JSON to stdout at level.
+// An unknown level falls back to info.
+func newLogger(level string) *slog.Logger {
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(level)); err != nil {
+		lvl = slog.LevelInfo
 	}
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl}))
 }

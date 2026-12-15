@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/labstack/echo/v5"
-	"github.com/sirupsen/logrus"
 )
 
 // isHTMX reports whether htmx sent the request and wants a fragment.
@@ -18,17 +18,17 @@ func isHTMX(c *echo.Context) bool {
 
 // errorHandler maps errors to responses and logs every 5xx with its cause:
 // JSON under /api, a toast event for htmx, and plain text otherwise.
-func errorHandler(logger logrus.FieldLogger) echo.HTTPErrorHandler {
+func errorHandler(logger *slog.Logger) echo.HTTPErrorHandler {
 	return func(c *echo.Context, err error) {
 		code, message := errorStatus(err)
 		req := c.Request()
 		if code >= http.StatusInternalServerError {
-			logger.WithError(err).WithFields(logrus.Fields{
-				"status":    code,
-				"method":    req.Method,
-				"path":      req.URL.Path,
-				"requestId": c.Response().Header().Get(echo.HeaderXRequestID),
-			}).Error("request failed")
+			logger.Error("request failed",
+				"error", err,
+				"status", code,
+				"method", req.Method,
+				"path", req.URL.Path,
+				"requestId", c.Response().Header().Get(echo.HeaderXRequestID))
 		}
 		if resp, _ := echo.UnwrapResponse(c.Response()); resp != nil && resp.Committed {
 			return
@@ -52,7 +52,7 @@ func errorHandler(logger logrus.FieldLogger) echo.HTTPErrorHandler {
 			sendErr = c.String(code, message)
 		}
 		if sendErr != nil {
-			logger.WithError(sendErr).Warn("sending error response")
+			logger.Warn("sending error response", "error", sendErr)
 		}
 	}
 }

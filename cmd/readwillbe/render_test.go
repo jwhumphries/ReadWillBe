@@ -4,21 +4,20 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"testing"
 
 	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
-	"github.com/sirupsen/logrus"
-	logtest "github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 var errTemplate = errors.New("template exploded")
 
-func newRenderTestServer() (*echo.Echo, *logtest.Hook) {
-	logger, hook := logtest.NewNullLogger()
+func newRenderTestServer() (*echo.Echo, *logRecorder) {
+	logger, hook := newLogRecorder()
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler(logger)
 	e.GET("/broken", func(c *echo.Context) error {
@@ -41,8 +40,8 @@ func TestRenderFailureIsCleanServerError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "partial page")
 	require.Len(t, hook.AllEntries(), 1)
-	assert.Equal(t, logrus.ErrorLevel, hook.LastEntry().Level)
-	assert.ErrorIs(t, hook.LastEntry().Data[logrus.ErrorKey].(error), errTemplate)
+	assert.Equal(t, slog.LevelError, hook.LastEntry().Level)
+	assert.ErrorIs(t, hook.LastEntry().Attrs["error"].(error), errTemplate)
 }
 
 func TestRenderWritesStatusAndBody(t *testing.T) {

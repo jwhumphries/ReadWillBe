@@ -7,7 +7,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
@@ -55,7 +54,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) e
 			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
 				expiresAt := now.Add(SessionDuration)
 				if err := repository.ExtendSession(ctxDB, sess.ID, expiresAt); err != nil {
-					logrus.Warnf("Failed to extend session %d: %v", sess.ID, err)
+					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
 				} else {
 					sess.ExpiresAt = expiresAt
 					SetSessionCookie(c, cookie.Value, cfg.IsProduction())
@@ -78,7 +77,7 @@ func GetSessionUser(c *echo.Context) (model.User, bool) {
 		if !ok {
 			return model.User{}, false
 		}
-		logrus.Debugf("Found session user ID=%d", user.ID)
+		c.Logger().Debug("found session user", "userId", user.ID)
 		return user, true
 	}
 	return model.User{}, false

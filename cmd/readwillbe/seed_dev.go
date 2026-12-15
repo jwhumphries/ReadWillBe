@@ -3,12 +3,12 @@
 package main
 
 import (
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"gorm.io/gorm"
 
@@ -17,8 +17,8 @@ import (
 	csvservice "readwillbe/internal/service/csv"
 )
 
-func seedDatabase(db *gorm.DB, fs afero.Fs) error {
-	logrus.Info("Seeding database (dev environment)...")
+func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
+	logger.Info("seeding database")
 
 	// 1. Ensure Test User Exists
 	var testUser model.User
@@ -30,9 +30,9 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 
 	if len(users) > 0 {
 		testUser = users[0]
-		logrus.Info("Test user already exists, using existing user")
+		logger.Info("test user already exists")
 	} else {
-		logrus.Info("Creating test user...")
+		logger.Info("creating test user")
 		hash, err := auth.NewDefaultHasher().Hash("password123")
 		if err != nil {
 			return errors.Wrap(err, "generating password hash")
@@ -48,14 +48,14 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 		if err := db.Create(&testUser).Error; err != nil {
 			return errors.Wrap(err, "creating test user")
 		}
-		logrus.Infof("✓ Created test user: %s (password: password123)", testUser.Email)
+		logger.Info("created test user", "email", testUser.Email, "password", "password123")
 	}
 
 	// 2. Seed Plans from test/ directory
 	files, err := afero.ReadDir(fs, "test")
 	if err != nil {
 		if _, statErr := fs.Stat("test"); statErr != nil {
-			logrus.Info("test directory not found, skipping plan seeding")
+			logger.Info("test directory not found, skipping plan seeding")
 			return nil
 		}
 		return errors.Wrap(err, "reading test directory")
@@ -81,11 +81,11 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 		}
 
 		if existingPlanCount > 0 {
-			logrus.Infof("Plan '%s' already exists, skipping", planTitle)
+			logger.Info("plan already exists, skipping", "plan", planTitle)
 			continue
 		}
 
-		logrus.Infof("Seeding plan '%s' from %s...", planTitle, filename)
+		logger.Info("seeding plan", "plan", planTitle, "file", filename)
 
 		f, err := fs.Open(filepath.Join("test", filename))
 		if err != nil {
@@ -109,7 +109,7 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 			return errors.Wrapf(err, "creating plan %s", planTitle)
 		}
 
-		logrus.Infof("✓ Created plan: %s with %d readings", planTitle, len(readings))
+		logger.Info("created plan", "plan", planTitle, "readings", len(readings))
 	}
 
 	return nil

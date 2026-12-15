@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -90,7 +91,7 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	require.NoError(t, err)
 	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
-	SendPushNotification(t.Context(), cfg, db, user)
+	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, db, user)
 
 	assert.Equal(t, []int32{0, 0, 0}, transport.openAtSend, "a response body was still open when the next request was sent")
 	assert.Zero(t, transport.open.Load())
@@ -127,7 +128,7 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		processNotifications(ctx, cfg, db, nil, true, now)
+		processNotifications(ctx, slog.New(slog.DiscardHandler), cfg, db, nil, true, now)
 		close(done)
 	}()
 
