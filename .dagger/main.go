@@ -86,7 +86,7 @@ func (m *Readwillbe) Typecheck(ctx context.Context, source *dagger.Directory) (s
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "typecheck"}).
 		Stdout(ctx)
@@ -97,7 +97,7 @@ func (m *Readwillbe) PrettierCheck(ctx context.Context, source *dagger.Directory
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "format:check"}).
 		Stdout(ctx)
@@ -109,19 +109,19 @@ func (m *Readwillbe) PrettierFix(source *dagger.Directory) *dagger.Directory {
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "format"}).
 		Directory("/app")
 }
 
-// EslintCheck runs `eslint assets/js` via the lint:js script in the frontend container.
+// EslintCheck runs `eslint src` via the lint:js script in the frontend container.
 func (m *Readwillbe) EslintCheck(ctx context.Context, source *dagger.Directory) (string, error) {
 	return dag.Container().
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "lint:js"}).
 		Stdout(ctx)
@@ -188,7 +188,7 @@ func (m *Readwillbe) BuildAssets(source *dagger.Directory) *dagger.Directory {
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "build"}).    // CSS
 		WithExec([]string{"bun", "run", "build:js"}). // React

@@ -18,5 +18,5 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false
   },
-  "include": ["assets/js/**/*"]
+  "include": ["src/**/*"]
 }

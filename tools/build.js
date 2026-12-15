@@ -1,5 +1,11 @@
-const esbuild = require('esbuild');
 const http = require('http');
+const path = require('path');
+const {createRequire} = require('module');
+
+const root = path.join(__dirname, '..');
+const esbuild = createRequire(path.join(root, 'frontend/package.json'))(
+  'esbuild',
+);
 
 const watch = process.argv.includes('--watch');
 
@@ -25,11 +31,11 @@ const triggerReload = () => {
 async function main() {
   try {
     const ctx = await esbuild.context({
-      entryPoints: ['assets/js/index.tsx'],
+      entryPoints: [path.join(root, 'frontend/src/index.tsx')],
       bundle: true,
       minify: !watch,
       sourcemap: true,
-      outfile: 'static/js/bundle.js',
+      outfile: path.join(root, 'static/js/bundle.js'),
       logLevel: 'info',
       loader: {'.tsx': 'tsx', '.ts': 'ts'},
       plugins: [

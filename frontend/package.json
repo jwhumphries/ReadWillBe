@@ -4,16 +4,16 @@
   "description": "Reading planner and tracker",
   "private": true,
   "scripts": {
-    "init": "tailwindcss -i ./input.css -o ./static/css/main.css",
-    "dev": "tailwindcss -i ./input.css -o ./static/css/main.css --watch",
-    "build": "tailwindcss -i ./input.css -o ./static/css/main.css --minify",
-    "build:js": "node tools/build.js",
-    "watch:js": "node tools/build.js --watch",
-    "watch:css": "node tools/watch_css.js",
+    "init": "tailwindcss -i ./src/app.css -o ../static/css/main.css",
+    "dev": "tailwindcss -i ./src/app.css -o ../static/css/main.css --watch",
+    "build": "tailwindcss -i ./src/app.css -o ../static/css/main.css --minify",
+    "build:js": "node ../tools/build.js",
+    "watch:js": "node ../tools/build.js --watch",
+    "watch:css": "node ../tools/watch_css.js",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint:js": "eslint assets/js"
+    "lint:js": "eslint src"
   },
   "dependencies": {
     "react": "^19.1.0",
