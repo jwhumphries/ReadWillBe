@@ -5,9 +5,9 @@ metadata:
   labels:
     {{- include "readwillbe.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
-  {{- end }}
+  replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "readwillbe.selectorLabels" . | nindent 6 }}
@@ -29,10 +29,14 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: {{ .Chart.Name }}
+          image: {{ include "readwillbe.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "v%s" .Chart.AppVersion) }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
               containerPort: 8080
@@ -42,10 +46,8 @@ spec:
             - name: {{ $key }}
               value: {{ $val | quote }}
             {{- end }}
-            {{- if .Values.persistence.enabled }}
             - name: READWILLBE_DB_PATH
               value: "{{ .Values.persistence.path }}/readwillbe.db"
-            {{- end }}
             - name: READWILLBE_VAPID_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
@@ -58,9 +60,9 @@ spec:
                   name: {{ include "readwillbe.secretName" . }}
                   key: vapid-private-key
                   optional: true
-            {{- if .Values.email.provider }}
+            {{- with .Values.email.provider }}
             - name: READWILLBE_EMAIL_PROVIDER
-              value: {{ .Values.email.provider | quote }}
+              value: {{ . | quote }}
             {{- end }}
             {{- if eq .Values.email.provider "smtp" }}
             - name: READWILLBE_SMTP_HOST
@@ -90,6 +92,11 @@ spec:
             - name: READWILLBE_RESEND_FROM
               value: {{ .Values.email.resend.from | quote }}
             {{- end }}
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -97,7 +104,6 @@ spec:
             initialDelaySeconds: 10
             periodSeconds: 20
             timeoutSeconds: 3
-            failureThreshold: 3
           readinessProbe:
             httpGet:
               path: /healthz
@@ -105,20 +111,23 @@ spec:
             initialDelaySeconds: 3
             periodSeconds: 10
             timeoutSeconds: 3
-            failureThreshold: 3
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            {{- if .Values.persistence.enabled }}
             - name: data
               mountPath: {{ .Values.persistence.path }}
-            {{- end }}
-      {{- if .Values.persistence.enabled }}
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: data
+          {{- if .Values.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ include "readwillbe.fullname" . }}
-      {{- end }}
+            claimName: {{ .Values.persistence.existingClaim | default (include "readwillbe.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
