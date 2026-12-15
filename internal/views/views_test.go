@@ -218,18 +218,6 @@ func TestManualPlanPage(t *testing.T) {
 	mustContain(t, html, `&#34;initialTitle&#34;:&#34;Psalms&#34;`, "alert-error", "plan title is required")
 }
 
-func TestManualPlanForm(t *testing.T) {
-	empty := render(t, ManualPlanForm("", nil, nil))
-	mustContain(t, empty, `id="manual-plan-form"`, "No readings added yet", `data-tip="Add a title and at least one reading"`, `class="hidden fixed z-[9999] card card-sm bg-base-100 shadow-xl"`)
-
-	html := render(t, ManualPlanForm("Psalms", []ManualReading{{ID: "2", Date: "2026-12-20", Content: "Ps 1"}}, nil))
-	mustContain(t, html, `id="reading-2"`, `hx-post="/plans/create-manual"`)
-	mustNotContain(t, html, "No readings added yet")
-
-	edit := render(t, ManualReadingRowEdit(ManualReading{ID: "2", Date: "2026-12-20", Content: "Ps 1"}))
-	mustContain(t, edit, `hx-put="/plans/draft/reading/2"`, `class="input input-sm w-full"`)
-}
-
 func TestCalculateProgress(t *testing.T) {
 	done := model.Reading{Status: model.StatusCompleted}
 	todo := model.Reading{Status: model.StatusPending}

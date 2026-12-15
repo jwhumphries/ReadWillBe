@@ -37,7 +37,6 @@ func newSessionAppWithConfig(t *testing.T, cfg config.Config) *sessionApp {
 	e.Use(mw.UserMiddleware(repo, cache.NewUserCache(time.Minute), cfg))
 	e.POST("/auth/sign-in", (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword)
 	e.POST("/auth/sign-out", (&API{Repo: repo, Config: cfg}).SignOut)
-	e.POST("/plans/draft/title", (&API{Repo: repo}).UpdateDraftTitle)
 	e.POST("/api/draft", (&API{Repo: repo}).APISaveDraft)
 	e.GET("/whoami", func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
@@ -288,7 +287,11 @@ func TestDraftPersistsOnSession(t *testing.T) {
 	createTestUser(t, app.repo, "me@example.com", "correctpassword123")
 	cookie := app.signIn("me@example.com", "correctpassword123")
 
-	rec := app.do(http.MethodPost, "/plans/draft/title", url.Values{"title": {"Psalms"}}, cookie)
+	req := httptest.NewRequest(http.MethodPost, "/api/draft", strings.NewReader(`{"title":"Psalms","readings":[]}`))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	app.e.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
 	}

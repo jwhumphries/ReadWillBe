@@ -54,8 +54,6 @@ func TestNewServer_RouteTable(t *testing.T) {
 	want := []string{
 		"DELETE /plans/:id",
 		"DELETE /plans/:id/readings/:reading_id",
-		"DELETE /plans/draft",
-		"DELETE /plans/draft/reading/:id",
 		"GET /",
 		"GET /account",
 		"GET /api/notifications/count",
@@ -73,8 +71,6 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"GET /plans/:id/edit",
 		"GET /plans/create",
 		"GET /plans/create-manual",
-		"GET /plans/draft/reading/:id",
-		"GET /plans/draft/reading/:id/edit",
 		"GET /serviceWorker.js",
 		"GET /static/assets/*",
 		"HEAD /serviceWorker.js",
@@ -91,13 +87,10 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"POST /plans/:id/rename",
 		"POST /plans/create",
 		"POST /plans/create-manual",
-		"POST /plans/draft/reading",
-		"POST /plans/draft/title",
 		"POST /reading/:id/complete",
 		"POST /reading/:id/uncomplete",
 		"POST /reading/:id/update",
 		"PUT /api/plans/draft",
-		"PUT /plans/draft/reading/:id",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("routes = %q, want %q", got, want)

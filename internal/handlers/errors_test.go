@@ -312,9 +312,7 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 	e := newPushTestServer(t, repo, user)
 	api := &API{Repo: repo}
 	e.GET("/api/plans/:id/status", api.APIPlanStatus)
-	e.POST("/plans/draft/title", api.UpdateDraftTitle)
 	e.POST("/reading/:id/complete", api.CompleteReading)
-	e.POST("/plans/draft/reading", api.AddDraftReading)
 
 	t.Run("api errors are JSON messages", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/api/plans/999/status", nil)
@@ -330,22 +328,6 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", map[string]string{"HX-Request": "true"})
 		assertStatus(t, rec, http.StatusBadRequest)
 		assertJSONEq(t, `{"toast":{"message":"Invalid reading ID","type":"error"}}`, rec.Header().Get("HX-Trigger"))
-
-		req := httptest.NewRequest(http.MethodPost, "/plans/draft/title", strings.NewReader("title=%3Dcmd"))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
-		req.Header.Set("HX-Request", "true")
-		rec = httptest.NewRecorder()
-		e.ServeHTTP(rec, req)
-		assertStatus(t, rec, http.StatusBadRequest)
-		if got := rec.Header().Get("HX-Trigger"); !strings.Contains(got, "Title cannot start with formula characters") {
-			t.Errorf("HX-Trigger = %q, want the formula-character message", got)
-		}
-
-		rec = serveWithHeaders(e, http.MethodPost, "/plans/draft/reading", map[string]string{"HX-Request": "true"})
-		assertStatus(t, rec, http.StatusBadRequest)
-		if got := rec.Header().Get("HX-Trigger"); !strings.Contains(got, "Date and content are required") {
-			t.Errorf("HX-Trigger = %q, want the required-fields message", got)
-		}
 	})
 
 	t.Run("plain request keeps the text message", func(t *testing.T) {
