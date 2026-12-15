@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
 	"readwillbe/internal/config"
@@ -21,7 +20,7 @@ import (
 // on the request context. Unknown or expired tokens clear the cookie. Sessions
 // slide: once [SessionRenewAfter] has passed since the last renewal, expiry
 // moves to now+[SessionDuration] and the cookie is reissued to match.
-func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
+func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			cookie, err := c.Request().Cookie(SessionCookieName)
@@ -29,10 +28,10 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 				return next(c)
 			}
 
-			ctxDB := db.WithContext(c.Request().Context())
-			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
+			ctx := c.Request().Context()
+			sess, err := repo.SessionByToken(ctx, cookie.Value)
 			if err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
+				if errors.Is(err, repository.ErrNotFound) {
 					ClearSessionCookie(c, cfg.SecureCookies)
 					return next(c)
 				}
@@ -41,10 +40,12 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 
 			user, found := userCache.Get(sess.UserID)
 			if !found {
-				user, err = repository.GetUserByID(ctxDB, sess.UserID)
+				user, err = repo.UserByID(ctx, sess.UserID)
 				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						_ = repository.DeleteSession(ctxDB, cookie.Value)
+					if errors.Is(err, repository.ErrNotFound) {
+						if err := repo.DeleteSession(ctx, cookie.Value); err != nil {
+							c.Logger().Warn("deleting session of missing user", "error", err)
+						}
 						ClearSessionCookie(c, cfg.SecureCookies)
 						return next(c)
 					}
@@ -55,7 +56,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 
 			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
 				expiresAt := now.Add(SessionDuration)
-				if err := repository.ExtendSession(ctxDB, sess.ID, expiresAt); err != nil {
+				if err := repo.ExtendSession(ctx, sess.ID, expiresAt); err != nil {
 					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
 				} else {
 					sess.ExpiresAt = expiresAt

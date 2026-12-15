@@ -1,10 +1,6 @@
 package model
 
-import (
-	"time"
-
-	"gorm.io/gorm"
-)
+import "time"
 
 // ReadingStatus enumerates the lifecycle states of a [Reading].
 type ReadingStatus string
@@ -28,7 +24,11 @@ const (
 
 // Reading is a single dated entry within a [Plan].
 type Reading struct {
-	gorm.Model
+	ID        uint       `gorm:"primarykey"`
+	CreatedAt time.Time  `gorm:"autoCreateTime"`
+	UpdatedAt *time.Time `gorm:"autoUpdateTime"`
+	// DeletedAt marks a soft-deleted row; the repository hides those rows.
+	DeletedAt   *time.Time `gorm:"index"`
 	PlanID      uint
 	Plan        Plan
 	Date        time.Time
@@ -36,9 +36,6 @@ type Reading struct {
 	Content     string
 	Status      ReadingStatus `gorm:"default:pending"`
 	CompletedAt *time.Time
-	CreatedAt   time.Time  `gorm:"autoCreateTime"`
-	UpdatedAt   *time.Time `gorm:"autoUpdateTime"`
-	DeletedAt   *time.Time
 }
 
 // PlanGroup bundles a [Plan] with a subset of its [Reading]s for rendering.

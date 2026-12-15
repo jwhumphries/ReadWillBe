@@ -1,12 +1,15 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,63 +17,35 @@ import (
 	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 
 	"github.com/labstack/echo/v5"
-	"github.com/ncruces/go-sqlite3/gormlite"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
-	"gorm.io/gorm"
+	"github.com/stretchr/testify/require"
 )
 
-func setupTestDB(t *testing.T) *gorm.DB {
+func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
-	// Use a unique name for each test to ensure isolation and prevent flaky tests
-	// caused by shared in-memory database state.
-	// We sanitize the test name to be safe for URI usage.
-	safeName := strings.ReplaceAll(t.Name(), "/", "_")
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", safeName)
-	db, err := gorm.Open(gormlite.Open(dsn), &gorm.Config{})
-	assert.NoError(t, err)
-
-	sqlDB, err := db.DB()
-	assert.NoError(t, err)
-	sqlDB.SetMaxOpenConns(1)
-
-	err = db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{}, &model.Session{})
-	assert.NoError(t, err)
-
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-	})
-
-	return db
+	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = repo.Close() })
+	return repo
 }
 
-func TestCreatePlan_BackgroundProcessing(t *testing.T) {
-	db := setupTestDB(t)
-
-	// Create test user
-	user := model.User{
-		Email: "test@example.com",
-		Name:  "Test User",
+// uploadCSV posts csvContent as a new plan for user, runs the background
+// import, and waits for it to finish. With shutdown, the import starts on a
+// context that has already ended, as when the server stops mid-import.
+func uploadCSV(t *testing.T, repo *repository.Repo, user model.User, title, csvContent string, shutdown bool) model.Plan {
+	t.Helper()
+	jobsCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if shutdown {
+		cancel()
 	}
-	db.Create(&user)
-
-	// Setup Echo context
-	e := echo.New()
-
-	// Create CSV content
-	csvContent := `date,reading
-2025-01-01,Genesis 1
-2025-01-02,Genesis 2`
-
 	body := new(strings.Builder)
 	writer := multipart.NewWriter(body)
-
-	// Add title
-	_ = writer.WriteField("title", "Test Plan")
-
-	// Add CSV file
+	_ = writer.WriteField("title", title)
 	part, _ := writer.CreateFormFile("csv", "readings.csv")
 	_, _ = part.Write([]byte(csvContent))
 	_ = writer.Close()
@@ -78,80 +53,65 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/plans/create", strings.NewReader(body.String()))
 	req.Header.Set(echo.HeaderContentType, writer.FormDataContentType())
 	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
+	c := echo.New().NewContext(req, rec)
 	c.Set(mw.UserKey, user)
 
-	// Invoke handler
-	h := (&API{FS: afero.NewMemMapFs(), DB: db}).CreatePlan
-	err := h(c)
-	assert.NoError(t, err)
-
-	// Verify redirect
+	var wg sync.WaitGroup
+	api := &API{FS: afero.NewMemMapFs(), Repo: repo, Jobs: NewJobs(jobsCtx, &wg)}
+	require.NoError(t, api.CreatePlan(c))
 	assert.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/plans", rec.Header().Get("Location"))
 
-	// Verify plan status is initially "processing" or eventually "active"
-	// Since it's a goroutine, it might be fast enough to be active immediately or still processing.
-	// We'll poll for "active" status.
+	wg.Wait()
+	return planTitled(t, repo, &user, title)
+}
 
-	var plan model.Plan
-	assert.Eventually(t, func() bool {
-		db.Preload("Readings").First(&plan, "title = ?", "Test Plan")
-		return plan.Status == "active"
-	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually be active")
+func createUploader(t *testing.T, repo *repository.Repo) model.User {
+	t.Helper()
+	user := model.User{Email: "test@example.com", Name: "Test User"}
+	require.NoError(t, repo.CreateUser(t.Context(), &user))
+	return user
+}
 
-	assert.Equal(t, "Test Plan", plan.Title)
+func TestCreatePlan_BackgroundProcessing(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
+
+	plan := uploadCSV(t, repo, user, "Test Plan", `date,reading
+2025-01-01,Genesis 1
+2025-01-02,Genesis 2`, false)
+
+	assert.Equal(t, "active", plan.Status)
 	assert.Len(t, plan.Readings, 2)
 }
 
 func TestCreatePlan_BackgroundProcessingFailure(t *testing.T) {
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
 
-	user := model.User{
-		Email: "test@example.com",
-		Name:  "Test User",
-	}
-	db.Create(&user)
+	plan := uploadCSV(t, repo, user, "Failed Plan", `date,reading
+invalid-row`, false)
 
-	// Setup Echo context
-	e := echo.New()
-
-	// Create Invalid CSV content (missing columns)
-	csvContent := `date,reading
-invalid-row`
-
-	body := new(strings.Builder)
-	writer := multipart.NewWriter(body)
-	_ = writer.WriteField("title", "Failed Plan")
-	part, _ := writer.CreateFormFile("csv", "readings.csv")
-	_, _ = part.Write([]byte(csvContent))
-	_ = writer.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/plans/create", strings.NewReader(body.String()))
-	req.Header.Set(echo.HeaderContentType, writer.FormDataContentType())
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.Set(mw.UserKey, user)
-
-	// Invoke handler
-	h := (&API{FS: afero.NewMemMapFs(), DB: db}).CreatePlan
-	err := h(c)
-	assert.NoError(t, err)
-
-	// Verify plan status eventually "failed"
-	var plan model.Plan
-	assert.Eventually(t, func() bool {
-		db.First(&plan, "title = ?", "Failed Plan")
-		return plan.Status == "failed"
-	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually fail")
-
+	assert.Equal(t, "failed", plan.Status)
 	assert.Contains(t, plan.ErrorMessage, "reading CSV")
+}
+
+// An import cut short by shutdown must not leave the plan processing forever.
+func TestCreatePlan_ImportInterruptedByShutdownFails(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
+	plan := uploadCSV(t, repo, user, "Interrupted Plan", `date,reading
+2025-01-01,Genesis 1`, true)
+
+	assert.Equal(t, "failed", plan.Status)
+	assert.Contains(t, plan.ErrorMessage, "interrupted")
+	assert.Empty(t, plan.Readings)
 }
 
 func TestUserCache(t *testing.T) {
 	cache := cache.NewUserCache(100 * time.Millisecond)
 	user := model.User{
-		Model: gorm.Model{ID: 1},
+		ID:    1,
 		Email: "cache@example.com",
 	}
 
@@ -174,9 +134,9 @@ func TestUserCache(t *testing.T) {
 }
 
 func TestDeletePlan(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "test@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Plan to Delete")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "test@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Plan to Delete")
 
 	t.Run("successfully delete plan", func(t *testing.T) {
 		e := echo.New()
@@ -186,16 +146,14 @@ func TestDeletePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
+		e.DELETE("/plans/:id", (&API{Repo: repo}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", fmt.Sprintf("/plans/%d", plan.ID), nil)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var deletedPlan model.Plan
-		err := db.First(&deletedPlan, plan.ID).Error
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+		_, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
+		assert.ErrorIs(t, err, repository.ErrNotFound)
 	})
 
 	t.Run("delete non-existent plan", func(t *testing.T) {
@@ -206,7 +164,7 @@ func TestDeletePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
+		e.DELETE("/plans/:id", (&API{Repo: repo}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", "/plans/99999", nil)
 		rec := httptest.NewRecorder()
@@ -216,7 +174,7 @@ func TestDeletePlan(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
+		e.DELETE("/plans/:id", (&API{Repo: repo}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", fmt.Sprintf("/plans/%d", plan.ID), nil)
 		rec := httptest.NewRecorder()
@@ -226,9 +184,9 @@ func TestDeletePlan(t *testing.T) {
 }
 
 func TestRenamePlan(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "test@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Original Title")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "test@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Original Title")
 
 	t.Run("successfully rename plan", func(t *testing.T) {
 		e := echo.New()
@@ -238,7 +196,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
+		e.POST("/plans/:id/rename", (&API{Repo: repo}).RenamePlan)
 
 		form := fmt.Sprintf("title=%s", "New Title")
 		req := httptest.NewRequest("POST", fmt.Sprintf("/plans/%d/rename", plan.ID), strings.NewReader(form))
@@ -246,8 +204,8 @@ func TestRenamePlan(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var updated model.Plan
-		db.First(&updated, plan.ID)
+		updated, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
+		require.NoError(t, err)
 		assert.Equal(t, "New Title", updated.Title)
 	})
 
@@ -259,7 +217,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
+		e.POST("/plans/:id/rename", (&API{Repo: repo}).RenamePlan)
 
 		form := "title="
 		req := httptest.NewRequest("POST", fmt.Sprintf("/plans/%d/rename", plan.ID), strings.NewReader(form))
@@ -277,7 +235,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
+		e.POST("/plans/:id/rename", (&API{Repo: repo}).RenamePlan)
 
 		form := "title=New Title"
 		req := httptest.NewRequest("POST", "/plans/99999/rename", strings.NewReader(form))
@@ -289,16 +247,16 @@ func TestRenamePlan(t *testing.T) {
 }
 
 func TestEditPlan(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "test_edit@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Original Title")
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "test_edit@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Original Title")
 
 	// Create initial readings with DateType
 	readings := []model.Reading{
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-01"), DateType: model.DateTypeDay, Content: "Reading 1", Status: model.StatusPending},
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-02"), DateType: model.DateTypeDay, Content: "Reading 2", Status: model.StatusPending},
 	}
-	db.Create(&readings)
+	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
 
 	t.Run("successfully update plan", func(t *testing.T) {
 		e := echo.New()
@@ -308,7 +266,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, DB: db}).EditPlan)
+		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, Repo: repo}).EditPlan)
 
 		// Prepare JSON payload for readings
 		// 1. Update Reading 1
@@ -333,8 +291,8 @@ func TestEditPlan(t *testing.T) {
 		assert.Equal(t, "/plans", rec.Header().Get("Location"))
 
 		// Verify updates in DB
-		var updatedPlan model.Plan
-		db.Preload("Readings").First(&updatedPlan, plan.ID)
+		updatedPlan, err := repo.PlanWithReadings(t.Context(), user.ID, plan.ID)
+		require.NoError(t, err)
 
 		assert.Equal(t, "Updated Title", updatedPlan.Title)
 		assert.Len(t, updatedPlan.Readings, 2)
@@ -369,7 +327,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, DB: db}).EditPlan)
+		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, Repo: repo}).EditPlan)
 
 		form := make(url.Values)
 		form.Set("title", "Updated Title")
@@ -390,4 +348,20 @@ func timeMustParse(value string) time.Time {
 		panic(err)
 	}
 	return t
+}
+
+// planTitled returns user's plan with the given title, or a zero plan. It
+// does not fail the test, so it is safe inside assert.Eventually.
+func planTitled(t *testing.T, repo *repository.Repo, user *model.User, title string) model.Plan {
+	t.Helper()
+	plans, err := repo.PlansForUser(t.Context(), user.ID)
+	if err != nil {
+		return model.Plan{}
+	}
+	for _, p := range plans {
+		if p.Title == title {
+			return p
+		}
+	}
+	return model.Plan{}
 }

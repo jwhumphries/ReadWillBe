@@ -10,11 +10,10 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/config"
-
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 	"readwillbe/internal/service/email"
 )
 
@@ -31,7 +30,7 @@ const (
 
 // RunNotificationWorker runs the notification loop until ctx is done. It
 // returns at once when no notification transport is configured.
-func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB) {
+func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo) {
 	pushEnabled := cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != ""
 	emailEnabled := cfg.EmailEnabled()
 
@@ -76,7 +75,7 @@ func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.
 			logger.Info("notification worker stopped")
 			return
 		case now := <-ticker.C:
-			processNotifications(ctx, logger, cfg, db, emailService, pushEnabled, now)
+			processNotifications(ctx, logger, cfg, repo, emailService, pushEnabled, now)
 		}
 	}
 }
@@ -84,15 +83,10 @@ func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.
 // processNotifications sends the push and email notifications scheduled for the
 // minute containing now. Push and email each have their own time, so a user is
 // considered for a channel only when that channel's time matches.
-func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
+func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, emailService email.Service, pushEnabled bool, now time.Time) {
 	currentTime := now.In(time.Local).Format("15:04")
 
-	var users []model.User
-	err := db.Preload("PushSubscriptions").
-		Where("(notifications_enabled = ? AND notification_time = ?) OR (email_notifications_enabled = ? AND email_notification_time = ?)",
-			true, currentTime, true, currentTime).
-		Find(&users).Error
-
+	users, err := repo.UsersToNotify(ctx, currentTime)
 	if err != nil {
 		logger.Error("fetching users for notifications", "error", err)
 		return
@@ -114,14 +108,7 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.C
 			continue
 		}
 
-		var readings []model.Reading
-		err := db.Preload("Plan").
-			Where("plan_id IN (?)",
-				db.Table("plans").Select("id").Where("user_id = ?", user.ID),
-			).
-			Where("status != ?", model.StatusCompleted).
-			Find(&readings).Error
-
+		readings, err := repo.UnfinishedReadings(ctx, user.ID)
 		if err != nil {
 			logger.Error("fetching readings for notifications", "userId", user.ID, "error", err)
 			continue
@@ -141,7 +128,7 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.C
 
 		if sendPush {
 			if len(user.PushSubscriptions) > 0 {
-				SendPushNotification(ctx, logger, cfg, db, user)
+				SendPushNotification(ctx, logger, cfg, repo, user)
 			} else {
 				logger.Debug("skipping push: no browser subscriptions", "userId", user.ID)
 			}
@@ -160,7 +147,7 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.C
 // SendPushNotification dispatches the daily-reading push payload to every
 // stored subscription for user, deleting any subscriptions the push gateway
 // reports as gone.
-func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, user model.User) {
+func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, user model.User) {
 	baseURL := cfg.BaseURL()
 	payload := map[string]interface{}{
 		"title": "ReadWillBe",
@@ -182,11 +169,11 @@ func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.C
 		if ctx.Err() != nil {
 			return
 		}
-		sendToSubscription(ctx, logger, cfg, db, payloadBytes, subscription)
+		sendToSubscription(ctx, logger, cfg, repo, payloadBytes, subscription)
 	}
 }
 
-func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
+func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, payload []byte, subscription model.PushSubscription) {
 	sub := &webpush.Subscription{
 		Endpoint: subscription.Endpoint,
 		Keys: webpush.Keys{
@@ -211,7 +198,7 @@ func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Con
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == 410 {
-		if err := db.Delete(&subscription).Error; err != nil {
+		if err := repo.DeleteSubscription(ctx, subscription.ID); err != nil {
 			logger.Error("deleting stale subscription", "error", err)
 		} else {
 			logger.Info("deleted stale subscription", "endpoint", subscription.Endpoint)

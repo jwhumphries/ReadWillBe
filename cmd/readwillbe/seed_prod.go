@@ -3,12 +3,14 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/spf13/afero"
-	"gorm.io/gorm"
+
+	"readwillbe/internal/repository"
 )
 
-func seedDatabase(_ *slog.Logger, _ *gorm.DB, _ afero.Fs) error {
+func seedDatabase(_ context.Context, _ *slog.Logger, _ *repository.Repo, _ afero.Fs) error {
 	return nil
 }

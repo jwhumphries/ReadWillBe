@@ -6,10 +6,10 @@ import (
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 // newTestHasher returns a hasher with the cheapest argon2id parameters, so
@@ -18,7 +18,7 @@ func newTestHasher() *auth.Hasher {
 	return auth.NewHasher(&argon2id.Params{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32})
 }
 
-func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *model.User {
+func createTestUser(t *testing.T, repo *repository.Repo, email string, password string) *model.User {
 	t.Helper()
 	hash, err := newTestHasher().Hash(password)
 	require.NoError(t, err)
@@ -30,13 +30,12 @@ func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *m
 		CreatedAt: time.Now(),
 	}
 
-	err = db.Create(user).Error
-	require.NoError(t, err)
+	require.NoError(t, repo.CreateUser(t.Context(), user))
 
 	return user
 }
 
-func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *model.Plan {
+func createTestPlan(t *testing.T, repo *repository.Repo, user *model.User, title string) *model.Plan {
 	t.Helper()
 	plan := &model.Plan{
 		Title:  title,
@@ -44,24 +43,14 @@ func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *
 		Status: "active",
 	}
 
-	err := db.Create(plan).Error
-	require.NoError(t, err)
+	require.NoError(t, repo.CreatePlan(t.Context(), plan, nil))
 
 	return plan
 }
 
-func createTestReading(t *testing.T, db *gorm.DB, plan *model.Plan, content string, date time.Time) *model.Reading {
+func createTestReading(t *testing.T, repo *repository.Repo, plan *model.Plan, content string, date time.Time) *model.Reading {
 	t.Helper()
-	reading := &model.Reading{
-		PlanID:   plan.ID,
-		Content:  content,
-		Date:     date,
-		DateType: model.DateTypeDay,
-		Status:   model.StatusPending,
-	}
-
-	err := db.Create(reading).Error
-	require.NoError(t, err)
-
-	return reading
+	readings := []model.Reading{{Content: content, Date: date, DateType: model.DateTypeDay, Status: model.StatusPending}}
+	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
+	return &readings[0]
 }

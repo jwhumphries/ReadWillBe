@@ -1,17 +1,25 @@
 package handlers
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
-	"time"
-
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
 
 	"github.com/labstack/echo/v5"
+
+	mw "readwillbe/internal/middleware"
+	"readwillbe/internal/repository"
 )
 
 // MaxContentLength is defined in plans.go
+
+// readingUpdateError maps a failed reading update to its response.
+func readingUpdateError(err error) error {
+	if errors.Is(err, repository.ErrNotFound) {
+		return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
+	}
+	return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
+}
 
 // CompleteReading marks a reading completed.
 func (a *API) CompleteReading(c *echo.Context) error {
@@ -25,21 +33,8 @@ func (a *API) CompleteReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "Invalid reading ID")
 	}
 
-	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
-		Preload("Plan").
-		Joins("JOIN plans ON plans.id = readings.plan_id").
-		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
-		First(&reading).Error; err != nil {
-		return c.String(http.StatusNotFound, "Reading not found")
-	}
-
-	now := time.Now()
-	reading.Status = model.StatusCompleted
-	reading.CompletedAt = &now
-
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
+	if err := a.Repo.CompleteReading(c.Request().Context(), user.ID, uint(id)); err != nil {
+		return readingUpdateError(err)
 	}
 
 	return c.Redirect(http.StatusFound, "/dashboard")
@@ -57,20 +52,8 @@ func (a *API) UncompleteReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "Invalid reading ID")
 	}
 
-	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
-		Preload("Plan").
-		Joins("JOIN plans ON plans.id = readings.plan_id").
-		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
-		First(&reading).Error; err != nil {
-		return c.String(http.StatusNotFound, "Reading not found")
-	}
-
-	reading.Status = model.StatusPending
-	reading.CompletedAt = nil
-
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
+	if err := a.Repo.UncompleteReading(c.Request().Context(), user.ID, uint(id)); err != nil {
+		return readingUpdateError(err)
 	}
 
 	return c.Redirect(http.StatusFound, "/history")
@@ -88,15 +71,6 @@ func (a *API) UpdateReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "Invalid reading ID")
 	}
 
-	var reading model.Reading
-	if err := a.DB.WithContext(c.Request().Context()).
-		Preload("Plan").
-		Joins("JOIN plans ON plans.id = readings.plan_id").
-		Where("readings.id = ? AND plans.user_id = ?", id, user.ID).
-		First(&reading).Error; err != nil {
-		return c.String(http.StatusNotFound, "Reading not found")
-	}
-
 	content := c.FormValue("content")
 	if content == "" {
 		return c.String(http.StatusBadRequest, "Content is required")
@@ -106,10 +80,8 @@ func (a *API) UpdateReading(c *echo.Context) error {
 		return c.String(http.StatusBadRequest, "Content exceeds maximum length")
 	}
 
-	reading.Content = content
-
-	if err := a.DB.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
+	if err := a.Repo.UpdateReadingContent(c.Request().Context(), user.ID, uint(id), content); err != nil {
+		return readingUpdateError(err)
 	}
 
 	return c.Redirect(http.StatusFound, "/plans")

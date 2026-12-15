@@ -8,7 +8,6 @@ import (
 	"readwillbe/internal/model"
 
 	"github.com/stretchr/testify/assert"
-	"gorm.io/gorm"
 )
 
 func cacheLen(c *UserCache) int {
@@ -25,7 +24,7 @@ func TestUserCache_Cleanup(t *testing.T) {
 	go cache.RunCleanup(t.Context(), 5*time.Millisecond)
 
 	user := model.User{
-		Model: gorm.Model{ID: 1},
+		ID:    1,
 		Email: "test@example.com",
 	}
 
@@ -62,7 +61,7 @@ func TestUserCache_Get_Expired(t *testing.T) {
 	ttl := 50 * time.Millisecond
 	cache := NewUserCache(ttl)
 
-	user := model.User{Model: gorm.Model{ID: 1}}
+	user := model.User{ID: 1}
 	cache.Set(user)
 
 	time.Sleep(100 * time.Millisecond)

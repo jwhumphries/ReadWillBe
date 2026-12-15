@@ -10,6 +10,7 @@ import (
 
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -17,10 +18,10 @@ import (
 )
 
 func TestCompleteReading(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Test Plan")
-	reading := createTestReading(t, db, plan, "Genesis 1", time.Now())
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Test Plan")
+	reading := createTestReading(t, repo, plan, "Genesis 1", time.Now())
 
 	t.Run("successfully complete reading", func(t *testing.T) {
 		e := echo.New()
@@ -30,22 +31,20 @@ func TestCompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
+		e.POST("/reading/:id/complete", (&API{Repo: repo}).CompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var updated model.Reading
-		err := db.First(&updated, reading.ID).Error
-		require.NoError(t, err)
+		updated := storedReading(t, repo, user, reading.ID)
 		assert.Equal(t, model.StatusCompleted, updated.Status)
 		assert.NotNil(t, updated.CompletedAt)
 	})
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
+		e.POST("/reading/:id/complete", (&API{Repo: repo}).CompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -61,7 +60,7 @@ func TestCompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
+		e.POST("/reading/:id/complete", (&API{Repo: repo}).CompleteReading)
 
 		req := httptest.NewRequest("POST", "/reading/99999/complete", nil)
 		rec := httptest.NewRecorder()
@@ -71,15 +70,12 @@ func TestCompleteReading(t *testing.T) {
 }
 
 func TestUncompleteReading(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Test Plan")
-	reading := createTestReading(t, db, plan, "Genesis 1", time.Now())
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Test Plan")
+	reading := createTestReading(t, repo, plan, "Genesis 1", time.Now())
 
-	completedAt := time.Now()
-	reading.Status = model.StatusCompleted
-	reading.CompletedAt = &completedAt
-	db.Save(&reading)
+	require.NoError(t, repo.CompleteReading(t.Context(), user.ID, reading.ID))
 
 	t.Run("successfully uncomplete reading", func(t *testing.T) {
 		e := echo.New()
@@ -89,22 +85,20 @@ func TestUncompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/uncomplete", (&API{DB: db}).UncompleteReading)
+		e.POST("/reading/:id/uncomplete", (&API{Repo: repo}).UncompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var updated model.Reading
-		err := db.First(&updated, reading.ID).Error
-		require.NoError(t, err)
+		updated := storedReading(t, repo, user, reading.ID)
 		assert.Equal(t, model.StatusPending, updated.Status)
 		assert.Nil(t, updated.CompletedAt)
 	})
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/uncomplete", (&API{DB: db}).UncompleteReading)
+		e.POST("/reading/:id/uncomplete", (&API{Repo: repo}).UncompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -114,10 +108,10 @@ func TestUncompleteReading(t *testing.T) {
 }
 
 func TestUpdateReading(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "reader@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Test Plan")
-	reading := createTestReading(t, db, plan, "Genesis 1", time.Now())
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "reader@example.com", "password123")
+	plan := createTestPlan(t, repo, user, "Test Plan")
+	reading := createTestReading(t, repo, plan, "Genesis 1", time.Now())
 
 	t.Run("successfully update reading content", func(t *testing.T) {
 		e := echo.New()
@@ -127,7 +121,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
+		e.POST("/reading/:id/update", (&API{Repo: repo}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "Genesis 1-3")
@@ -137,9 +131,7 @@ func TestUpdateReading(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var updated model.Reading
-		err := db.First(&updated, reading.ID).Error
-		require.NoError(t, err)
+		updated := storedReading(t, repo, user, reading.ID)
 		assert.Equal(t, "Genesis 1-3", updated.Content)
 	})
 
@@ -151,7 +143,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
+		e.POST("/reading/:id/update", (&API{Repo: repo}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "")
@@ -171,7 +163,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
+		e.POST("/reading/:id/update", (&API{Repo: repo}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "New content")
@@ -185,7 +177,7 @@ func TestUpdateReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
+		e.POST("/reading/:id/update", (&API{Repo: repo}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "New content")
@@ -196,4 +188,20 @@ func TestUpdateReading(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		assert.Equal(t, 302, rec.Code)
 	})
+}
+
+// storedReading returns one of user's readings as stored.
+func storedReading(t *testing.T, repo *repository.Repo, user *model.User, id uint) model.Reading {
+	t.Helper()
+	unfinished, err := repo.UnfinishedReadings(t.Context(), user.ID)
+	require.NoError(t, err)
+	completed, err := repo.CompletedReadings(t.Context(), user.ID)
+	require.NoError(t, err)
+	for _, r := range append(unfinished, completed...) {
+		if r.ID == id {
+			return r
+		}
+	}
+	t.Fatalf("reading %d not found", id)
+	return model.Reading{}
 }

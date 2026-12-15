@@ -8,50 +8,13 @@ import (
 
 	"readwillbe/internal/config"
 
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
-
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestGetUserByID(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "test@example.com", "password123")
-	plan := createTestPlan(t, db, user, "Test Plan")
-
-	t.Run("existing user with plans", func(t *testing.T) {
-		result, err := repository.GetUserByID(db, user.ID)
-		require.NoError(t, err)
-		assert.Equal(t, user.Email, result.Email)
-		assert.Len(t, result.Plans, 1)
-		assert.Equal(t, plan.Title, result.Plans[0].Title)
-	})
-
-	t.Run("non-existent user", func(t *testing.T) {
-		_, err := repository.GetUserByID(db, 9999)
-		assert.Error(t, err)
-	})
-}
-
-func TestUserExists(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "existing@example.com", "password123")
-
-	t.Run("existing user", func(t *testing.T) {
-		exists := repository.UserExists(user.Email, db)
-		assert.True(t, exists)
-	})
-
-	t.Run("non-existent user", func(t *testing.T) {
-		exists := repository.UserExists("nonexistent@example.com", db)
-		assert.False(t, exists)
-	})
-}
-
 func TestSignUpWithEmailAndPassword(t *testing.T) {
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
 	cfg := config.Config{AllowSignup: true}
 
 	t.Run("successful signup", func(t *testing.T) {
@@ -66,12 +29,11 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 
-		var user model.User
-		err = db.First(&user, "email = ?", "john@example.com").Error
+		user, err := repo.UserByEmail(t.Context(), "john@example.com")
 		require.NoError(t, err)
 		assert.Equal(t, "John Doe", user.Name)
 
@@ -79,7 +41,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 	})
 
 	t.Run("duplicate email", func(t *testing.T) {
-		createTestUser(t, db, "duplicate@example.com", "password123")
+		createTestUser(t, repo, "duplicate@example.com", "password123")
 
 		e := echo.New()
 		form := url.Values{}
@@ -92,7 +54,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -110,7 +72,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -128,7 +90,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -146,7 +108,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignUpWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -154,9 +116,9 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 }
 
 func TestSignInWithEmailAndPassword(t *testing.T) {
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
 	cfg := config.Config{}
-	createTestUser(t, db, "login@example.com", "correctpassword123")
+	createTestUser(t, repo, "login@example.com", "correctpassword123")
 
 	t.Run("successful login", func(t *testing.T) {
 		e := echo.New()
@@ -169,7 +131,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 	})
@@ -185,7 +147,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -202,7 +164,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -219,7 +181,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
