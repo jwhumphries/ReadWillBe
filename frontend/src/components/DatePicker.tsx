@@ -1,5 +1,6 @@
-import {useRef, useEffect, useState} from 'react';
+import {createContext, use, useRef, useEffect, useState} from 'react';
 import {DayPicker} from 'react-day-picker';
+import type {ChevronProps, WeekNumberProps} from 'react-day-picker';
 import {format, startOfWeek, getISOWeek, getYear} from 'date-fns';
 import {Calendar, ChevronLeft, ChevronRight} from 'lucide-react';
 
@@ -10,8 +11,6 @@ interface DatePickerProps {
   dateType?: DateType;
   onChange: (date: Date | undefined, dateType: DateType) => void;
   placeholder?: string;
-  name?: string;
-  required?: boolean;
 }
 
 // Format the display value based on date type
@@ -27,20 +26,34 @@ function formatDisplayValue(date: Date, dateType: DateType): string {
   }
 }
 
-// Format the date for form submission (matches Go parseDate expectations)
-function formatForSubmission(date: Date, dateType: DateType): string {
-  switch (dateType) {
-    case 'week': {
-      const week = getISOWeek(date);
-      const year = getYear(date);
-      return `${year}-W${week.toString().padStart(2, '0')}`;
-    }
-    case 'month':
-      return format(date, 'MMMM yyyy');
-    case 'day':
-    default:
-      return format(date, 'yyyy-MM-dd');
-  }
+const SelectWeekContext = createContext<(weekDate: Date) => void>(() => {});
+
+function NavChevron({orientation}: ChevronProps) {
+  return orientation === 'left' ? (
+    <ChevronLeft className="h-4 w-4" />
+  ) : (
+    <ChevronRight className="h-4 w-4" />
+  );
+}
+
+// Clickable week number that selects the whole week.
+function WeekNumberButton({week}: WeekNumberProps) {
+  const selectWeek = use(SelectWeekContext);
+  const weekDate = week.days[0]!.date;
+  return (
+    <button
+      type="button"
+      onClick={e => {
+        e.preventDefault();
+        e.stopPropagation();
+        selectWeek(weekDate);
+      }}
+      className="btn btn-ghost btn-xs w-8 h-8 text-xs font-normal opacity-60 hover:opacity-100 hover:bg-primary hover:text-primary-content"
+      title={`Select Week ${getISOWeek(weekDate)}`}
+    >
+      {getISOWeek(weekDate)}
+    </button>
+  );
 }
 
 export function DatePicker({
@@ -48,11 +61,9 @@ export function DatePicker({
   dateType = 'day',
   onChange,
   placeholder = 'Select date',
-  name,
-  required,
 }: DatePickerProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
-  const [month, setMonth] = useState<Date>(value || new Date());
+  const [month, setMonth] = useState<Date>(() => value ?? new Date());
 
   // Close on outside click
   useEffect(() => {
@@ -129,81 +140,56 @@ export function DatePicker({
         </span>
       </summary>
 
-      {name && (
-        <input
-          type="hidden"
-          name={name}
-          value={value ? formatForSubmission(value, dateType) : ''}
-          required={required}
-        />
-      )}
-
       <div className="dropdown-content bg-base-100 rounded-box shadow-xl z-[9999] p-2 mt-1">
-        <DayPicker
-          mode="single"
-          month={month}
-          onMonthChange={setMonth}
-          selected={dateType === 'day' ? value : undefined}
-          onSelect={handleDaySelect}
-          showOutsideDays
-          showWeekNumber
-          weekStartsOn={1}
-          className="react-day-picker"
-          modifiers={{
-            selectedWeek: dateType === 'week' ? isInSelectedWeek : () => false,
-            selectedMonth:
-              dateType === 'month' ? isInSelectedMonth : () => false,
-          }}
-          modifiersClassNames={{
-            selectedWeek: 'bg-primary/20',
-            selectedMonth: 'bg-primary/20',
-            today: 'text-primary font-bold',
-          }}
-          components={{
-            Chevron: ({orientation}) =>
-              orientation === 'left' ? (
-                <ChevronLeft className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              ),
-            // Custom week number - clickable to select week
-            WeekNumber: ({week}) => (
-              <button
-                type="button"
-                onClick={e => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleWeekClick(week.days[0].date);
-                }}
-                className="btn btn-ghost btn-xs w-8 h-8 text-xs font-normal opacity-60 hover:opacity-100 hover:bg-primary hover:text-primary-content"
-                title={`Select Week ${getISOWeek(week.days[0].date)}`}
-              >
-                {getISOWeek(week.days[0].date)}
-              </button>
-            ),
-          }}
-          footer={
-            <div className="flex justify-center gap-2 pt-2 border-t border-base-300 mt-2">
-              <button
-                type="button"
-                onClick={handleTodayClick}
-                className="btn btn-ghost btn-xs"
-              >
-                Today
-              </button>
-              <button
-                type="button"
-                onClick={e => {
-                  e.preventDefault();
-                  handleMonthClick(month);
-                }}
-                className="btn btn-ghost btn-xs"
-              >
-                Select Month
-              </button>
-            </div>
-          }
-        />
+        <SelectWeekContext value={handleWeekClick}>
+          <DayPicker
+            mode="single"
+            month={month}
+            onMonthChange={setMonth}
+            selected={dateType === 'day' ? value : undefined}
+            onSelect={handleDaySelect}
+            showOutsideDays
+            showWeekNumber
+            weekStartsOn={1}
+            className="react-day-picker"
+            modifiers={{
+              selectedWeek:
+                dateType === 'week' ? isInSelectedWeek : () => false,
+              selectedMonth:
+                dateType === 'month' ? isInSelectedMonth : () => false,
+            }}
+            modifiersClassNames={{
+              selectedWeek: 'bg-primary/20',
+              selectedMonth: 'bg-primary/20',
+              today: 'text-primary font-bold',
+            }}
+            components={{
+              Chevron: NavChevron,
+              WeekNumber: WeekNumberButton,
+            }}
+            footer={
+              <div className="flex justify-center gap-2 pt-2 border-t border-base-300 mt-2">
+                <button
+                  type="button"
+                  onClick={handleTodayClick}
+                  className="btn btn-ghost btn-xs"
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.preventDefault();
+                    handleMonthClick(month);
+                  }}
+                  className="btn btn-ghost btn-xs"
+                >
+                  Select Month
+                </button>
+              </div>
+            }
+          />
+        </SelectWeekContext>
       </div>
     </details>
   );
