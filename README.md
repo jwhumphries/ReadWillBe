@@ -73,17 +73,18 @@ task dev
 
 Run `task --list` to see the full set. Highlights:
 
-| Command         | Description                                                            |
-| --------------- | ---------------------------------------------------------------------- |
-| `task dev`      | Starts the dev stack with hot reload at http://localhost:8080          |
-| `task check`    | Go lint and tests, frontend lint, typecheck, format check and tests    |
-| `task lint`     | golangci-lint and ESLint                                               |
-| `task test`     | Go and frontend tests                                                  |
-| `task fmt`      | Formats Go, templ and frontend code in place                           |
-| `task generate` | Generates templ code and builds the frontend into internal/static/dist |
-| `task build`    | Builds `bin/readwillbe` with the frontend embedded                     |
-| `task release`  | Builds the release image and loads it into Docker                      |
-| `task setup`    | Installs the pre-push hook that attests `task check`                   |
+| Command                       | Description                                                            |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `task dev`                    | Starts the dev stack with hot reload at http://localhost:8080          |
+| `task check`                  | Go lint and tests, frontend lint, typecheck, format check and tests    |
+| `task lint`                   | golangci-lint and ESLint                                               |
+| `task test`                   | Go and frontend tests                                                  |
+| `task fmt`                    | Formats Go, templ and frontend code in place                           |
+| `task generate`               | Generates templ code and builds the frontend into internal/static/dist |
+| `task build`                  | Builds `bin/readwillbe` with the frontend embedded                     |
+| `task release`                | Builds the release image and loads it into Docker                      |
+| `task setup`                  | Installs the pre-push hook that attests `task check`                   |
+| `task release:tag TAG=vX.Y.Z` | Tags `origin/main` and pushes the tag, which publishes a release       |
 
 For architecture details and conventions, see [AGENTS.md](AGENTS.md).
 
@@ -99,3 +100,17 @@ docker run -p 8080:8080 \
 -e READWILLBE_LOG_LEVEL=debug \
 readwillbe:<version>
 ```
+
+### Releasing
+
+Releases are git tags; there is no version file. From `main` at `origin/main`:
+
+```bash
+task release:tag TAG=v0.2.0
+```
+
+The tag runs `.github/workflows/release.yml`, which calls the app-base release
+workflow: it publishes `ghcr.io/jwhumphries/readwillbe:v0.2.0` once, then pushes
+chart `0.2.0` to `oci://ghcr.io/jwhumphries/charts/readwillbe` pinned to that
+image's digest. Deploy by bumping the chart version wherever it is pinned (see
+[docs/helm.md](docs/helm.md)). fly.io deploys are off.
