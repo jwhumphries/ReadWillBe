@@ -12,7 +12,6 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0
-	github.com/stretchr/testify v1.12.1
 	github.com/wneessen/go-mail v0.8.2
 	golang.org/x/time v0.16.0
 	gorm.io/gorm v1.31.2
