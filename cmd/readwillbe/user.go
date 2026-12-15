@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/mail"
@@ -48,7 +49,7 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 
 		parsedEmail, err := mail.ParseAddress(email)
 		if err != nil {
-			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("invalid email address")))
+			return render(c, 422, views.SignUpPage(cfg, csrf, errors.New("invalid email address")))
 		}
 		email = parsedEmail.Address
 
@@ -57,12 +58,12 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		}
 
 		if repository.UserExists(email, db) {
-			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("email already registered")))
+			return render(c, 422, views.SignUpPage(cfg, csrf, errors.New("email already registered")))
 		}
 
 		hash, err := hasher.Hash(password)
 		if err != nil {
-			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("internal server error")))
+			return render(c, 422, views.SignUpPage(cfg, csrf, errors.New("internal server error")))
 		}
 
 		user := model.User{
@@ -104,22 +105,22 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		_, err := mail.ParseAddress(email)
 		if err != nil {
 			hasher.BurnVerify(password)
-			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
+			return render(c, 422, views.SignInPage(cfg, csrf, errors.New("invalid email or password")))
 		}
 
 		user, dbErr := repository.GetUserByEmail(db, email)
 		if dbErr != nil {
 			hasher.BurnVerify(password)
-			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
+			return render(c, 422, views.SignInPage(cfg, csrf, errors.New("invalid email or password")))
 		}
 
 		if user.Password == "" {
 			hasher.BurnVerify(password)
-			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
+			return render(c, 422, views.SignInPage(cfg, csrf, errors.New("invalid email or password")))
 		}
 
 		if !hasher.Verify(password, user.Password) {
-			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
+			return render(c, 422, views.SignInPage(cfg, csrf, errors.New("invalid email or password")))
 		}
 
 		ctxDB := db.WithContext(c.Request().Context())

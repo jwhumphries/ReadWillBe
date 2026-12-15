@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -40,7 +41,7 @@ func NewService(cfg config.Config) (Service, error) {
 	case "resend":
 		return &ResendService{cfg: cfg, client: &http.Client{Timeout: sendTimeout}}, nil
 	case "":
-		return nil, fmt.Errorf("no email provider configured")
+		return nil, errors.New("no email provider configured")
 	default:
 		return nil, fmt.Errorf("unknown email provider %q", cfg.EmailProvider)
 	}

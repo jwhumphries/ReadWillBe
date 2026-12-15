@@ -5,6 +5,7 @@ package csvservice
 
 import (
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -47,7 +48,7 @@ func ParseCSV(r io.Reader) ([]model.Reading, error) {
 	}
 
 	if len(records) < 2 {
-		return nil, fmt.Errorf("CSV must have at least a header and one data row")
+		return nil, errors.New("CSV must have at least a header and one data row")
 	}
 
 	if len(records) > MaxCSVRows+1 {
@@ -56,7 +57,7 @@ func ParseCSV(r io.Reader) ([]model.Reading, error) {
 
 	header := records[0]
 	if len(header) < 2 {
-		return nil, fmt.Errorf("CSV must have at least 2 columns: date and reading")
+		return nil, errors.New("CSV must have at least 2 columns: date and reading")
 	}
 
 	var readings []model.Reading

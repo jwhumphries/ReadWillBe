@@ -2,7 +2,7 @@ package main
 
 import (
 	"encoding/base64"
-	"fmt"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -25,22 +25,22 @@ type PushSubscriptionRequest struct {
 
 func validatePushSubscription(req PushSubscriptionRequest) error {
 	if !strings.HasPrefix(req.Endpoint, "https://") {
-		return fmt.Errorf("endpoint must use HTTPS")
+		return errors.New("endpoint must use HTTPS")
 	}
 
 	if req.Keys.P256DH == "" || req.Keys.Auth == "" {
-		return fmt.Errorf("missing encryption keys")
+		return errors.New("missing encryption keys")
 	}
 
 	if _, err := base64.RawURLEncoding.DecodeString(req.Keys.P256DH); err != nil {
 		if _, err := base64.StdEncoding.DecodeString(req.Keys.P256DH); err != nil {
-			return fmt.Errorf("invalid P256DH key encoding")
+			return errors.New("invalid P256DH key encoding")
 		}
 	}
 
 	if _, err := base64.RawURLEncoding.DecodeString(req.Keys.Auth); err != nil {
 		if _, err := base64.StdEncoding.DecodeString(req.Keys.Auth); err != nil {
-			return fmt.Errorf("invalid Auth key encoding")
+			return errors.New("invalid Auth key encoding")
 		}
 	}
 

@@ -190,7 +190,7 @@ func addDraftReading(db *gorm.DB) echo.HandlerFunc {
 			return fmt.Errorf("loading draft: %w", err)
 		}
 		newReading := views.ManualReading{
-			ID:      fmt.Sprintf("%d", len(readings)+1),
+			ID:      strconv.Itoa(len(readings) + 1),
 			Date:    date,
 			Content: content,
 		}
@@ -354,7 +354,7 @@ func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 			Content string `json:"content"`
 		}
 		if err := json.Unmarshal([]byte(readingsJSON), &formReadings); err != nil {
-			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, nil, fmt.Errorf("invalid readings data")))
+			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, nil, errors.New("invalid readings data")))
 		}
 
 		// Convert to ManualReading for error display
@@ -364,15 +364,15 @@ func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 		}
 
 		if title == "" {
-			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, fmt.Errorf("plan title is required")))
+			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, errors.New("plan title is required")))
 		}
 
 		if csvservice.IsFormulaInjection(title) {
-			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, fmt.Errorf("title cannot start with formula characters (=, +, -, @)")))
+			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, errors.New("title cannot start with formula characters (=, +, -, @)")))
 		}
 
 		if len(formReadings) == 0 {
-			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, fmt.Errorf("at least one reading is required")))
+			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, errors.New("at least one reading is required")))
 		}
 
 		readings := make([]model.Reading, 0, len(formReadings))
@@ -428,22 +428,22 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 
 		title := c.FormValue("title")
 		if title == "" {
-			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("plan title is required")))
+			return render(c, 422, views.CreatePlanFormError(errors.New("plan title is required")))
 		}
 		if len(title) > MaxTitleLength {
 			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("plan title must be less than %d characters", MaxTitleLength)))
 		}
 		if csvservice.IsFormulaInjection(title) {
-			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("title cannot start with formula characters (=, +, -, @)")))
+			return render(c, 422, views.CreatePlanFormError(errors.New("title cannot start with formula characters (=, +, -, @)")))
 		}
 
 		file, err := c.FormFile("csv")
 		if err != nil {
-			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("CSV file is required")))
+			return render(c, 422, views.CreatePlanFormError(errors.New("CSV file is required")))
 		}
 
 		if file.Size > MaxCSVFileSize {
-			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("CSV file must be less than 10MB")))
+			return render(c, 422, views.CreatePlanFormError(errors.New("CSV file must be less than 10MB")))
 		}
 
 		contentType := file.Header.Get("Content-Type")
@@ -456,7 +456,7 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 			"":                         true, // Allow empty content-type from multipart forms
 		}
 		if !validCSVTypes[contentType] {
-			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("invalid file type: must be a CSV file")))
+			return render(c, 422, views.CreatePlanFormError(errors.New("invalid file type: must be a CSV file")))
 		}
 
 		src, err := file.Open()
@@ -648,10 +648,10 @@ func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 
 		title := c.FormValue("title")
 		if title == "" {
-			return render(c, 422, views.EditPlan(cfg, &user, plan, fmt.Errorf("plan title is required")))
+			return render(c, 422, views.EditPlan(cfg, &user, plan, errors.New("plan title is required")))
 		}
 		if csvservice.IsFormulaInjection(title) {
-			return render(c, 422, views.EditPlan(cfg, &user, plan, fmt.Errorf("title cannot start with formula characters (=, +, -, @)")))
+			return render(c, 422, views.EditPlan(cfg, &user, plan, errors.New("title cannot start with formula characters (=, +, -, @)")))
 		}
 
 		plan.Title = title
@@ -663,7 +663,7 @@ func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 			Content string `json:"content"`
 		}
 		if jsonErr := json.Unmarshal([]byte(readingsJSON), &formReadings); jsonErr != nil {
-			return render(c, 422, views.EditPlan(cfg, &user, plan, fmt.Errorf("invalid readings data")))
+			return render(c, 422, views.EditPlan(cfg, &user, plan, errors.New("invalid readings data")))
 		}
 
 		err = db.WithContext(c.Request().Context()).Transaction(func(tx *gorm.DB) error {
@@ -803,7 +803,7 @@ func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
 					return c.JSON(http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("reading content exceeds maximum length of %d characters", MaxContentLength)})
 				}
 				readings[i] = views.ManualReading{
-					ID:      fmt.Sprintf("%d", i+1),
+					ID:      strconv.Itoa(i + 1),
 					Date:    r.Date,
 					Content: r.Content,
 				}
