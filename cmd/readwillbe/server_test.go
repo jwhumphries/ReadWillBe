@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +26,7 @@ func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {
 		FS:        afero.NewMemMapFs(),
 		UserCache: cache.NewUserCache(5 * time.Minute),
 		Hasher:    newTestHasher(),
+		Jobs:      handlers.NewJobs(t.Context(), &sync.WaitGroup{}),
 	}
 }
 

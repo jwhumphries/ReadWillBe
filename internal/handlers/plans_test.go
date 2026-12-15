@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"context"
 	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,31 +32,19 @@ func setupTestRepo(t *testing.T) *repository.Repo {
 	return repo
 }
 
-func TestCreatePlan_BackgroundProcessing(t *testing.T) {
-	repo := setupTestRepo(t)
-
-	// Create test user
-	user := model.User{
-		Email: "test@example.com",
-		Name:  "Test User",
+// uploadCSV posts csvContent as a new plan for user, runs the background
+// import, and waits for it to finish. With shutdown, the import starts on a
+// context that has already ended, as when the server stops mid-import.
+func uploadCSV(t *testing.T, repo *repository.Repo, user model.User, title, csvContent string, shutdown bool) model.Plan {
+	t.Helper()
+	jobsCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if shutdown {
+		cancel()
 	}
-	require.NoError(t, repo.CreateUser(t.Context(), &user))
-
-	// Setup Echo context
-	e := echo.New()
-
-	// Create CSV content
-	csvContent := `date,reading
-2025-01-01,Genesis 1
-2025-01-02,Genesis 2`
-
 	body := new(strings.Builder)
 	writer := multipart.NewWriter(body)
-
-	// Add title
-	_ = writer.WriteField("title", "Test Plan")
-
-	// Add CSV file
+	_ = writer.WriteField("title", title)
 	part, _ := writer.CreateFormFile("csv", "readings.csv")
 	_, _ = part.Write([]byte(csvContent))
 	_ = writer.Close()
@@ -62,74 +52,59 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/plans/create", strings.NewReader(body.String()))
 	req.Header.Set(echo.HeaderContentType, writer.FormDataContentType())
 	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
+	c := echo.New().NewContext(req, rec)
 	c.Set(mw.UserKey, user)
 
-	// Invoke handler
-	h := (&API{FS: afero.NewMemMapFs(), Repo: repo}).CreatePlan
-	err := h(c)
-	assert.NoError(t, err)
-
-	// Verify redirect
+	var wg sync.WaitGroup
+	api := &API{FS: afero.NewMemMapFs(), Repo: repo, Jobs: NewJobs(jobsCtx, &wg)}
+	require.NoError(t, api.CreatePlan(c))
 	assert.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/plans", rec.Header().Get("Location"))
 
-	// Verify plan status is initially "processing" or eventually "active"
-	// Since it's a goroutine, it might be fast enough to be active immediately or still processing.
-	// We'll poll for "active" status.
+	wg.Wait()
+	return planTitled(t, repo, &user, title)
+}
 
-	var plan model.Plan
-	assert.Eventually(t, func() bool {
-		plan = planTitled(t, repo, &user, "Test Plan")
-		return plan.Status == "active"
-	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually be active")
+func createUploader(t *testing.T, repo *repository.Repo) model.User {
+	t.Helper()
+	user := model.User{Email: "test@example.com", Name: "Test User"}
+	require.NoError(t, repo.CreateUser(t.Context(), &user))
+	return user
+}
 
-	assert.Equal(t, "Test Plan", plan.Title)
+func TestCreatePlan_BackgroundProcessing(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
+
+	plan := uploadCSV(t, repo, user, "Test Plan", `date,reading
+2025-01-01,Genesis 1
+2025-01-02,Genesis 2`, false)
+
+	assert.Equal(t, "active", plan.Status)
 	assert.Len(t, plan.Readings, 2)
 }
 
 func TestCreatePlan_BackgroundProcessingFailure(t *testing.T) {
 	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
 
-	user := model.User{
-		Email: "test@example.com",
-		Name:  "Test User",
-	}
-	require.NoError(t, repo.CreateUser(t.Context(), &user))
+	plan := uploadCSV(t, repo, user, "Failed Plan", `date,reading
+invalid-row`, false)
 
-	// Setup Echo context
-	e := echo.New()
-
-	// Create Invalid CSV content (missing columns)
-	csvContent := `date,reading
-invalid-row`
-
-	body := new(strings.Builder)
-	writer := multipart.NewWriter(body)
-	_ = writer.WriteField("title", "Failed Plan")
-	part, _ := writer.CreateFormFile("csv", "readings.csv")
-	_, _ = part.Write([]byte(csvContent))
-	_ = writer.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/plans/create", strings.NewReader(body.String()))
-	req.Header.Set(echo.HeaderContentType, writer.FormDataContentType())
-	rec := httptest.NewRecorder()
-	c := e.NewContext(req, rec)
-	c.Set(mw.UserKey, user)
-
-	// Invoke handler
-	h := (&API{FS: afero.NewMemMapFs(), Repo: repo}).CreatePlan
-	err := h(c)
-	assert.NoError(t, err)
-
-	// Verify plan status eventually "failed"
-	var plan model.Plan
-	assert.Eventually(t, func() bool {
-		plan = planTitled(t, repo, &user, "Failed Plan")
-		return plan.Status == "failed"
-	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually fail")
-
+	assert.Equal(t, "failed", plan.Status)
 	assert.Contains(t, plan.ErrorMessage, "reading CSV")
+}
+
+// An import cut short by shutdown must not leave the plan processing forever.
+func TestCreatePlan_ImportInterruptedByShutdownFails(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createUploader(t, repo)
+	plan := uploadCSV(t, repo, user, "Interrupted Plan", `date,reading
+2025-01-01,Genesis 1`, true)
+
+	assert.Equal(t, "failed", plan.Status)
+	assert.Contains(t, plan.ErrorMessage, "interrupted")
+	assert.Empty(t, plan.Readings)
 }
 
 func TestUserCache(t *testing.T) {

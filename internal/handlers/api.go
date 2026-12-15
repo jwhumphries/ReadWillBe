@@ -19,4 +19,6 @@ type API struct {
 	FS        afero.Fs
 	UserCache *cache.UserCache
 	Hasher    *auth.Hasher
+	// Jobs runs work that outlives a request, such as CSV imports.
+	Jobs *Jobs
 }

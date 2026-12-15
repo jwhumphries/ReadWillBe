@@ -83,6 +83,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		FS:        appFS,
 		UserCache: userCache,
 		Hasher:    auth.NewDefaultHasher(),
+		Jobs:      handlers.NewJobs(ctx, &jobs),
 	}
 
 	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, newServer(api))

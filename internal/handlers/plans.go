@@ -468,17 +468,20 @@ func (a *API) CreatePlan(c *echo.Context) error {
 		return render(c, 422, views.CreatePlanFormError(fmt.Errorf("creating plan record: %w", err)))
 	}
 
-	// Process CSV in background, outliving the request but not its values.
-	go a.importPlanCSV(context.WithoutCancel(c.Request().Context()), plan.ID, tempPath)
+	// Process CSV in background; the server waits for it on shutdown.
+	a.Jobs.Go(func(ctx context.Context) { a.importPlanCSV(ctx, plan.ID, tempPath) })
 
 	return c.Redirect(http.StatusFound, "/plans")
 }
 
 // importPlanCSV parses the uploaded CSV at filePath into the processing plan
-// planID, marking it active or failed, and removes the file.
+// planID, marking it active or failed, and removes the file. If ctx ends
+// first, the plan is marked failed so it does not stay processing.
 func (a *API) importPlanCSV(ctx context.Context, planID uint, filePath string) {
 	fail := func(message string) {
-		if err := a.Repo.FailPlanImport(ctx, planID, message); err != nil {
+		// The server closes the database only after its jobs return, so the
+		// failure can still be written after shutdown has begun.
+		if err := a.Repo.FailPlanImport(context.WithoutCancel(ctx), planID, message); err != nil {
 			a.Logger.ErrorContext(ctx, "marking plan import failed", "planId", planID, "error", err)
 		}
 	}
@@ -499,6 +502,11 @@ func (a *API) importPlanCSV(ctx context.Context, planID uint, filePath string) {
 	readings, err := csvservice.ParseCSV(f)
 	if err != nil {
 		fail(fmt.Sprintf("Failed to parse CSV: %v", err))
+		return
+	}
+
+	if ctx.Err() != nil {
+		fail("Import interrupted by server shutdown; please upload the CSV again")
 		return
 	}
 
