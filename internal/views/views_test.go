@@ -144,3 +144,26 @@ func TestSignUpPage(t *testing.T) {
 	html := render(t, SignUpPage(Page{}, "tok", errors.New("email already registered")))
 	mustContain(t, html, `value="tok"`, "alert-error", "email already registered")
 }
+
+func TestDashboardPage(t *testing.T) {
+	user := &model.User{Name: "T", Email: "t@example.com"}
+	zero := render(t, DashboardPage(Page{}, user, nil, 0, 0))
+	mustContain(t, zero, "<title>Dashboard - ReadWillBe</title>", `<a href="/dashboard" class="menu-active">`, `data-props="{&#34;planGroups&#34;:[]}"`, `<div class="stat-value text-2xl">0</div>`)
+
+	groups := []model.PlanGroup{{
+		Plan:     model.Plan{ID: 4, Title: "Psalms"},
+		Readings: []model.Reading{{ID: 9, Content: "Ps 1", Status: model.StatusPending, Date: time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)}},
+	}}
+	html := render(t, DashboardPage(Page{}, user, groups, 3, 12))
+	mustContain(t, html,
+		`<div class="stat-value text-2xl">3</div>`, `<div class="stat-value text-2xl">12</div>`,
+		`{&#34;plan&#34;:{&#34;id&#34;:4,&#34;title&#34;:&#34;Psalms&#34;}`, `&#34;id&#34;:9`, `&#34;status&#34;:&#34;pending&#34;`,
+	)
+}
+
+func TestDashboardStats(t *testing.T) {
+	html := render(t, DashboardStats(1, 2))
+
+	mustContain(t, html, `id="dashboard-stats"`, `hx-get="/partials/dashboard-stats"`, `hx-trigger="stats-updated from:body"`)
+	mustNotContain(t, html, "<html")
+}
