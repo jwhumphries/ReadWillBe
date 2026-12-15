@@ -1,12 +1,13 @@
 package main
 
 import (
+	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 )
 
-// newRootCmd builds the command tree. The server runs when no subcommand is
-// given.
-func newRootCmd() *cobra.Command {
+// newRootCmd builds the command tree, doing all file I/O through fsys. The
+// server runs when no subcommand is given.
+func newRootCmd(fsys afero.Fs) *cobra.Command {
 	var cfgFile string
 	cmd := &cobra.Command{
 		Use:   "readwillbe",
@@ -15,7 +16,7 @@ func newRootCmd() *cobra.Command {
 progress through daily reading plans with support for CSV uploads
 and manual plan creation.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runServer(cmd, cfgFile)
+			return runServer(cmd, fsys, cfgFile)
 		},
 	}
 
@@ -23,6 +24,6 @@ and manual plan creation.`,
 	cmd.PersistentFlags().String("port", "", "port to listen on (default is 8080)")
 	cmd.PersistentFlags().String("log-level", "", "log level (debug, info, warn, error)")
 
-	cmd.AddCommand(newConfigCmd(&cfgFile), newUserCmd(&cfgFile), newVersionCmd())
+	cmd.AddCommand(newConfigCmd(fsys, &cfgFile), newUserCmd(fsys, &cfgFile), newVersionCmd())
 	return cmd
 }

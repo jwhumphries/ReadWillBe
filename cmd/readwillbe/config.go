@@ -5,18 +5,19 @@ import (
 	"io"
 	"strings"
 
+	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 
 	"readwillbe/internal/config"
 )
 
-func newConfigCmd(cfgFile *string) *cobra.Command {
+func newConfigCmd(fsys afero.Fs, cfgFile *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "config",
 		Short: "Validate and display the current configuration",
 		Long:  `Shows the merged configuration from defaults, config file, environment variables, and flags.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := config.Read(*cfgFile, cmd.Flags())
+			cfg, err := config.Read(fsys, *cfgFile, cmd.Flags())
 			if err != nil {
 				return err
 			}

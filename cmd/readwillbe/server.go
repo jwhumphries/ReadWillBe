@@ -46,13 +46,12 @@ func render(ctx *echo.Context, status int, t templ.Component) error {
 	return ctx.HTMLBlob(status, buf.Bytes())
 }
 
-func runServer(cmd *cobra.Command, cfgFile string) error {
-	cfg, err := config.Load(cfgFile, cmd.Flags())
+func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
+	cfg, err := config.Load(appFS, cfgFile, cmd.Flags())
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)
 	}
 	logger := newLogger(cfg.Level())
-	appFS := afero.NewOsFs()
 
 	if cfg.TZ != "" {
 		loc, err := time.LoadLocation(cfg.TZ)

@@ -4,12 +4,14 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"github.com/spf13/afero"
 )
 
 const UserKey = "session-user"
 
 func main() {
-	if err := newRootCmd().Execute(); err != nil {
+	if err := newRootCmd(afero.NewOsFs()).Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

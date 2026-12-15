@@ -1,24 +1,23 @@
 package config
 
 import (
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 )
 
-// loadWithEnv runs Load in an empty directory with only the given
+// loadWithEnv runs Load on an empty filesystem with only the given
 // READWILLBE_* variables (keys without the prefix) set.
 func loadWithEnv(t *testing.T, env map[string]string) (Config, error) {
 	t.Helper()
-	t.Chdir(t.TempDir())
 	for k, v := range env {
 		t.Setenv(EnvPrefix+"_"+strings.ToUpper(k), v)
 	}
-	return Load("", nil)
+	return Load(afero.NewMemMapFs(), "", nil)
 }
 
 func TestLoadDefaults(t *testing.T) {
@@ -103,9 +102,13 @@ func TestLoadPortGainsColon(t *testing.T) {
 }
 
 func TestLoadYAMLThenEnvThenFlags(t *testing.T) {
-	t.Chdir(t.TempDir())
 	yaml := "port: '3000'\nlog_level: warn\ndb_path: ./x.db\nallow_signup: false\n"
-	if err := os.WriteFile("readwillbe.yaml", []byte(yaml), 0o600); err != nil {
+	fsys := afero.NewMemMapFs()
+	path, err := filepath.Abs("readwillbe.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := afero.WriteFile(fsys, path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("READWILLBE_LOG_LEVEL", "error")
@@ -116,7 +119,7 @@ func TestLoadYAMLThenEnvThenFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg, err := Load("", flags)
+	cfg, err := Load(fsys, "", flags)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -129,7 +132,7 @@ func TestLoadYAMLThenEnvThenFlags(t *testing.T) {
 }
 
 func TestLoadExplicitFileMustExist(t *testing.T) {
-	if _, err := Load(filepath.Join(t.TempDir(), "missing.yaml"), nil); err == nil {
+	if _, err := Load(afero.NewMemMapFs(), "/etc/readwillbe/missing.yaml", nil); err == nil {
 		t.Fatal("Load of a missing --config file succeeded, want an error")
 	}
 }
@@ -142,9 +145,8 @@ func TestLoadRejectsBadLogLevel(t *testing.T) {
 }
 
 func TestReadDoesNotValidate(t *testing.T) {
-	t.Chdir(t.TempDir())
 	t.Setenv("READWILLBE_LOG_LEVEL", "loud")
-	cfg, err := Read("", nil)
+	cfg, err := Read(afero.NewMemMapFs(), "", nil)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}

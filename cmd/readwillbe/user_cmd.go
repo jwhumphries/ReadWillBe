@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	sqlite "github.com/ncruces/go-sqlite3/gormlite"
+	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
@@ -16,7 +17,7 @@ import (
 	"readwillbe/internal/repository"
 )
 
-func newUserCmd(cfgFile *string) *cobra.Command {
+func newUserCmd(fsys afero.Fs, cfgFile *string) *cobra.Command {
 	setPasswordCmd := &cobra.Command{
 		Use:   "set-password <email>",
 		Short: "Set a user's password, reading it from stdin",
@@ -28,7 +29,7 @@ and signs that user out everywhere. For example:
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := config.Read(*cfgFile, cmd.Flags())
+			cfg, err := config.Read(fsys, *cfgFile, cmd.Flags())
 			if err != nil {
 				return err
 			}

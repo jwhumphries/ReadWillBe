@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 )
@@ -58,8 +59,8 @@ func flagKeys() map[string]string {
 }
 
 // Load reads the configuration (see [Read]) and validates it.
-func Load(file string, flags *pflag.FlagSet) (Config, error) {
-	cfg, err := Read(file, flags)
+func Load(fsys afero.Fs, file string, flags *pflag.FlagSet) (Config, error) {
+	cfg, err := Read(fsys, file, flags)
 	if err != nil {
 		return Config{}, err
 	}
@@ -70,11 +71,12 @@ func Load(file string, flags *pflag.FlagSet) (Config, error) {
 }
 
 // Read reads the defaults, then readwillbe.yaml in the working directory or
-// the file given, then the environment, then any flags that were set, without
+// the file given, both from fsys, then the environment, then any flags that were set, without
 // validating the result. A missing default file is fine; a missing file that
 // was asked for is an error. flags may be nil.
-func Read(file string, flags *pflag.FlagSet) (Config, error) {
+func Read(fsys afero.Fs, file string, flags *pflag.FlagSet) (Config, error) {
 	v := viper.New()
+	v.SetFs(fsys)
 	v.SetDefault("port", "8080")
 	v.SetDefault("log_level", "info")
 	v.SetDefault("db_path", "./tmp/readwillbe.db")

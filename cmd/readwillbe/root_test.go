@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/spf13/afero"
 )
 
 func TestConfigCommandPrintsMergedConfig(t *testing.T) {
-	t.Chdir(t.TempDir())
 	t.Setenv("READWILLBE_DB_PATH", "/data/rwb.db")
-	cmd := newRootCmd()
+	cmd := newRootCmd(afero.NewMemMapFs())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"config", "--port", "9000"})
@@ -26,7 +27,7 @@ func TestConfigCommandPrintsMergedConfig(t *testing.T) {
 }
 
 func TestVersionCommand(t *testing.T) {
-	cmd := newRootCmd()
+	cmd := newRootCmd(afero.NewMemMapFs())
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetArgs([]string{"version"})
