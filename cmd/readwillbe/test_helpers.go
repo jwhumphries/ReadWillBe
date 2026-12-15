@@ -4,21 +4,28 @@ import (
 	"testing"
 	"time"
 
+	"readwillbe/internal/auth"
 	"readwillbe/internal/model"
 
+	"github.com/alexedwards/argon2id"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
+// newTestHasher returns a hasher with the cheapest argon2id parameters, so
+// creating test users does not dominate test time.
+func newTestHasher() *auth.Hasher {
+	return auth.NewHasher(&argon2id.Params{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32})
+}
+
 func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *model.User {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+	hash, err := newTestHasher().Hash(password)
 	require.NoError(t, err)
 
 	user := &model.User{
 		Name:      "Test User",
 		Email:     email,
-		Password:  string(hash),
+		Password:  hash,
 		CreatedAt: time.Now(),
 	}
 

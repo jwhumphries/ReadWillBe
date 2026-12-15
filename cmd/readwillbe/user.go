@@ -9,9 +9,9 @@ import (
 	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/auth"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -23,12 +23,7 @@ const (
 	MaxEmailLength    = 254
 	MinPasswordLength = 12
 	MaxPasswordLength = 128
-	BcryptCost        = 12
 )
-
-// dummyHash is a valid bcrypt hash used for timing attack prevention.
-// Generated with cost 12 to match BcryptCost for consistent timing.
-var dummyHash = []byte("$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.qfTJ.l5NmY8S2e")
 
 func signUp(cfg model.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
@@ -37,7 +32,7 @@ func signUp(cfg model.Config) echo.HandlerFunc {
 	}
 }
 
-func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config) echo.HandlerFunc {
+func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		name := c.FormValue("name")
 		email := c.FormValue("email")
@@ -66,7 +61,7 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config) echo.HandlerFunc 
 			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("email already registered")))
 		}
 
-		hash, err := bcrypt.GenerateFromPassword([]byte(password), BcryptCost)
+		hash, err := hasher.Hash(password)
 		if err != nil {
 			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("internal server error")))
 		}
@@ -74,7 +69,7 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config) echo.HandlerFunc 
 		user := model.User{
 			Name:      name,
 			Email:     email,
-			Password:  string(hash),
+			Password:  hash,
 			CreatedAt: time.Now(),
 		}
 
@@ -107,7 +102,7 @@ func signIn(cfg model.Config) echo.HandlerFunc {
 	}
 }
 
-func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config) echo.HandlerFunc {
+func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		email := c.FormValue("email")
 		password := c.FormValue("password")
@@ -116,22 +111,22 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config) echo.HandlerFunc 
 
 		_, err := mail.ParseAddress(email)
 		if err != nil {
-			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+			hasher.BurnVerify(password)
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
 		}
 
 		user, dbErr := repository.GetUserByEmail(db, email)
 		if dbErr != nil {
-			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+			hasher.BurnVerify(password)
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
 		}
 
 		if user.Password == "" {
-			_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+			hasher.BurnVerify(password)
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
 		}
 
-		if compareErr := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); compareErr != nil {
+		if !hasher.Verify(password, user.Password) {
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
 		}
 

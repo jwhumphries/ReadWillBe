@@ -12,7 +12,6 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func TestGetUserByID(t *testing.T) {
@@ -65,7 +64,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signUpWithEmailAndPassword(db, cfg)
+		handler := signUpWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 
@@ -74,8 +73,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "John Doe", user.Name)
 
-		err = bcrypt.CompareHashAndPassword([]byte(user.Password), []byte("securepassword123"))
-		assert.NoError(t, err)
+		assert.True(t, newTestHasher().Verify("securepassword123", user.Password))
 	})
 
 	t.Run("duplicate email", func(t *testing.T) {
@@ -92,7 +90,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signUpWithEmailAndPassword(db, cfg)
+		handler := signUpWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -110,7 +108,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signUpWithEmailAndPassword(db, cfg)
+		handler := signUpWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -128,7 +126,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signUpWithEmailAndPassword(db, cfg)
+		handler := signUpWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -146,7 +144,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signUpWithEmailAndPassword(db, cfg)
+		handler := signUpWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -169,7 +167,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signInWithEmailAndPassword(db, cfg)
+		handler := signInWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 	})
@@ -185,7 +183,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signInWithEmailAndPassword(db, cfg)
+		handler := signInWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -202,7 +200,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signInWithEmailAndPassword(db, cfg)
+		handler := signInWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)
@@ -219,7 +217,7 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := signInWithEmailAndPassword(db, cfg)
+		handler := signInWithEmailAndPassword(db, cfg, newTestHasher())
 		err := handler(c)
 		require.NoError(t, err)
 		assert.Equal(t, 422, rec.Code)

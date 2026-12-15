@@ -10,9 +10,9 @@ import (
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/auth"
 	"readwillbe/internal/model"
 	csvservice "readwillbe/internal/service/csv"
 )
@@ -33,7 +33,7 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 		logrus.Info("Test user already exists, using existing user")
 	} else {
 		logrus.Info("Creating test user...")
-		hash, err := bcrypt.GenerateFromPassword([]byte("password123"), BcryptCost)
+		hash, err := auth.NewDefaultHasher().Hash("password123")
 		if err != nil {
 			return errors.Wrap(err, "generating password hash")
 		}
@@ -41,7 +41,7 @@ func seedDatabase(db *gorm.DB, fs afero.Fs) error {
 		testUser = model.User{
 			Name:      "Testy",
 			Email:     "testy@testicular.test",
-			Password:  string(hash),
+			Password:  hash,
 			CreatedAt: time.Now(),
 		}
 

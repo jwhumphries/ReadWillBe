@@ -24,6 +24,7 @@ import (
 	"github.com/spf13/viper"
 	"golang.org/x/time/rate"
 
+	"readwillbe/internal/auth"
 	"readwillbe/internal/cache"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
@@ -197,10 +198,11 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	generalRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(30))))
 
 	e.GET("/auth/sign-in", signIn(cfg))
-	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg), authRateLimiter)
+	hasher := auth.NewDefaultHasher()
+	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
 	if cfg.AllowSignup {
 		e.GET("/auth/sign-up", signUp(cfg))
-		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg), authRateLimiter)
+		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
 	}
 	e.POST("/auth/sign-out", signOut(), generalRateLimiter)
 
