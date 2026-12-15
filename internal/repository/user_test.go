@@ -1,11 +1,9 @@
 package repository
 
 import (
+	"errors"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
 )
@@ -17,19 +15,33 @@ func TestUserLookups(t *testing.T) {
 	plan := createPlan(t, repo, user, "Psalms")
 
 	byID, err := repo.UserByID(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, user.Email, byID.Email)
-	require.Len(t, byID.Plans, 1, "UserByID loads the user's plans")
-	assert.Equal(t, plan.Title, byID.Plans[0].Title)
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if byID.Email != user.Email {
+		t.Errorf("Email = %q, want %q", byID.Email, user.Email)
+	}
+	if len(byID.Plans) != 1 {
+		t.Fatalf("UserByID loads the user's plans: got %d, want 1", len(byID.Plans))
+	}
+	if byID.Plans[0].Title != plan.Title {
+		t.Errorf("plan title = %q, want %q", byID.Plans[0].Title, plan.Title)
+	}
 
 	byEmail, err := repo.UserByEmail(ctx, "reader@example.com")
-	require.NoError(t, err)
-	assert.Equal(t, user.ID, byEmail.ID)
+	if err != nil {
+		t.Fatalf("UserByEmail: %v", err)
+	}
+	if byEmail.ID != user.ID {
+		t.Errorf("ID = %d, want %d", byEmail.ID, user.ID)
+	}
 
-	_, err = repo.UserByID(ctx, 9999)
-	assert.ErrorIs(t, err, ErrNotFound)
-	_, err = repo.UserByEmail(ctx, "nobody@example.com")
-	assert.ErrorIs(t, err, ErrNotFound)
+	if _, err := repo.UserByID(ctx, 9999); !errors.Is(err, ErrNotFound) {
+		t.Errorf("UserByID(9999) error = %v, want ErrNotFound", err)
+	}
+	if _, err := repo.UserByEmail(ctx, "nobody@example.com"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("UserByEmail(nobody) error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestEmailTaken(t *testing.T) {
@@ -37,12 +49,20 @@ func TestEmailTaken(t *testing.T) {
 	createUser(t, repo, "reader@example.com")
 
 	taken, err := repo.EmailTaken(t.Context(), "reader@example.com")
-	require.NoError(t, err)
-	assert.True(t, taken)
+	if err != nil {
+		t.Fatalf("EmailTaken: %v", err)
+	}
+	if !taken {
+		t.Error("EmailTaken(reader) = false, want true")
+	}
 
 	taken, err = repo.EmailTaken(t.Context(), "nobody@example.com")
-	require.NoError(t, err)
-	assert.False(t, taken)
+	if err != nil {
+		t.Fatalf("EmailTaken: %v", err)
+	}
+	if taken {
+		t.Error("EmailTaken(nobody) = true, want false")
+	}
 }
 
 func TestCreateUserWithTakenEmailIsConflict(t *testing.T) {
@@ -50,28 +70,50 @@ func TestCreateUserWithTakenEmailIsConflict(t *testing.T) {
 	createUser(t, repo, "reader@example.com")
 
 	err := repo.CreateUser(t.Context(), &model.User{Email: "reader@example.com"})
-	assert.ErrorIs(t, err, ErrConflict)
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("CreateUser error = %v, want ErrConflict", err)
+	}
 }
 
 func TestUpdateNotificationSettingsWritesOnlyTheGivenGroups(t *testing.T) {
 	repo := testRepo(t)
 	ctx := t.Context()
 	user := createUser(t, repo, "reader@example.com")
-	require.NoError(t, repo.UpdateNotificationSettings(ctx, user.ID,
+	if err := repo.UpdateNotificationSettings(ctx, user.ID,
 		&PushSettings{Enabled: true, Time: "07:30"},
-		&EmailSettings{Enabled: true, Address: "digest@example.com", Time: "18:00"}))
+		&EmailSettings{Enabled: true, Address: "digest@example.com", Time: "18:00"}); err != nil {
+		t.Fatalf("UpdateNotificationSettings(both): %v", err)
+	}
 
-	require.NoError(t, repo.UpdateNotificationSettings(ctx, user.ID, &PushSettings{Time: "08:00"}, nil))
+	if err := repo.UpdateNotificationSettings(ctx, user.ID, &PushSettings{Time: "08:00"}, nil); err != nil {
+		t.Fatalf("UpdateNotificationSettings(push): %v", err)
+	}
 
 	got, err := repo.UserByID(ctx, user.ID)
-	require.NoError(t, err)
-	assert.False(t, got.NotificationsEnabled)
-	assert.Equal(t, "08:00", got.NotificationTime)
-	assert.True(t, got.EmailNotificationsEnabled, "the email group is left alone")
-	assert.Equal(t, "digest@example.com", got.NotificationEmail)
-	assert.Equal(t, "18:00", got.EmailNotificationTime)
-	assert.Equal(t, "Test User", got.Name)
-	assert.Equal(t, "hash", got.Password)
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if got.NotificationsEnabled {
+		t.Error("NotificationsEnabled = true, want false")
+	}
+	if got.NotificationTime != "08:00" {
+		t.Errorf("NotificationTime = %q, want %q", got.NotificationTime, "08:00")
+	}
+	if !got.EmailNotificationsEnabled {
+		t.Error("the email group is left alone: EmailNotificationsEnabled = false, want true")
+	}
+	if got.NotificationEmail != "digest@example.com" {
+		t.Errorf("NotificationEmail = %q, want %q", got.NotificationEmail, "digest@example.com")
+	}
+	if got.EmailNotificationTime != "18:00" {
+		t.Errorf("EmailNotificationTime = %q, want %q", got.EmailNotificationTime, "18:00")
+	}
+	if got.Name != "Test User" {
+		t.Errorf("Name = %q, want %q", got.Name, "Test User")
+	}
+	if got.Password != "hash" {
+		t.Errorf("Password = %q, want %q", got.Password, "hash")
+	}
 }
 
 func TestResetPasswordSignsTheUserOutEverywhere(t *testing.T) {
@@ -80,17 +122,29 @@ func TestResetPasswordSignsTheUserOutEverywhere(t *testing.T) {
 	user := createUser(t, repo, "reader@example.com")
 	other := createUser(t, repo, "other@example.com")
 	token, err := repo.CreateSession(ctx, user.ID, time.Hour)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession(user): %v", err)
+	}
 	otherToken, err := repo.CreateSession(ctx, other.ID, time.Hour)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession(other): %v", err)
+	}
 
-	require.NoError(t, repo.ResetPassword(ctx, user.ID, "new-hash"))
+	if err := repo.ResetPassword(ctx, user.ID, "new-hash"); err != nil {
+		t.Fatalf("ResetPassword: %v", err)
+	}
 
 	got, err := repo.UserByID(ctx, user.ID)
-	require.NoError(t, err)
-	assert.Equal(t, "new-hash", got.Password)
-	_, err = repo.SessionByToken(ctx, token)
-	assert.ErrorIs(t, err, ErrNotFound)
-	_, err = repo.SessionByToken(ctx, otherToken)
-	assert.NoError(t, err, "other users stay signed in")
+	if err != nil {
+		t.Fatalf("UserByID: %v", err)
+	}
+	if got.Password != "new-hash" {
+		t.Errorf("Password = %q, want %q", got.Password, "new-hash")
+	}
+	if _, err := repo.SessionByToken(ctx, token); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SessionByToken(user) error = %v, want ErrNotFound", err)
+	}
+	if _, err := repo.SessionByToken(ctx, otherToken); err != nil {
+		t.Errorf("other users stay signed in: SessionByToken(other): %v", err)
+	}
 }

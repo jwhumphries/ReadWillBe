@@ -1,11 +1,11 @@
 package repository
 
 import (
+	"encoding/json"
+	"errors"
+	"reflect"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/auth"
 	"github.com/jwhumphries/readwillbe/internal/model"
@@ -16,36 +16,73 @@ func TestSessionLifecycle(t *testing.T) {
 	ctx := t.Context()
 
 	token, err := repo.CreateSession(ctx, 7, time.Hour)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
 
 	var stored model.Session
-	require.NoError(t, repo.db.First(&stored).Error)
-	assert.Equal(t, auth.HashToken(token), stored.TokenHash, "only the token hash is stored")
-	assert.NotEqual(t, token, stored.TokenHash)
+	if err := repo.db.First(&stored).Error; err != nil {
+		t.Fatalf("First: %v", err)
+	}
+	if want := auth.HashToken(token); stored.TokenHash != want {
+		t.Errorf("only the token hash is stored: TokenHash = %q, want %q", stored.TokenHash, want)
+	}
+	if stored.TokenHash == token {
+		t.Errorf("TokenHash = %q, want it to differ from the token", stored.TokenHash)
+	}
 
 	got, err := repo.SessionByToken(ctx, token)
-	require.NoError(t, err)
-	assert.Equal(t, uint(7), got.UserID)
+	if err != nil {
+		t.Fatalf("SessionByToken: %v", err)
+	}
+	if got.UserID != 7 {
+		t.Errorf("UserID = %d, want 7", got.UserID)
+	}
 
 	_, err = repo.SessionByToken(ctx, "not-a-token")
-	assert.ErrorIs(t, err, ErrNotFound)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SessionByToken(unknown) error = %v, want ErrNotFound", err)
+	}
 
-	require.NoError(t, repo.SaveSessionDraft(ctx, got.ID, `{"Title":"x"}`))
+	if err := repo.SaveSessionDraft(ctx, got.ID, `{"Title":"x"}`); err != nil {
+		t.Fatalf("SaveSessionDraft: %v", err)
+	}
 	got, err = repo.SessionByToken(ctx, token)
-	require.NoError(t, err)
-	assert.Empty(t, got.Draft, "the per-request lookup does not load the draft")
+	if err != nil {
+		t.Fatalf("SessionByToken: %v", err)
+	}
+	if got.Draft != "" {
+		t.Errorf("the per-request lookup does not load the draft, got %q", got.Draft)
+	}
 	draft, err := repo.SessionDraft(ctx, got.ID)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"Title":"x"}`, draft)
+	if err != nil {
+		t.Fatalf("SessionDraft: %v", err)
+	}
+	var gotDraft, wantDraft any
+	if err := json.Unmarshal([]byte(draft), &gotDraft); err != nil {
+		t.Fatalf("draft %q is not JSON: %v", draft, err)
+	}
+	if err := json.Unmarshal([]byte(`{"Title":"x"}`), &wantDraft); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(gotDraft, wantDraft) {
+		t.Errorf("draft = %s, want %s", draft, `{"Title":"x"}`)
+	}
 
-	require.NoError(t, repo.DeleteSession(ctx, token))
+	if err := repo.DeleteSession(ctx, token); err != nil {
+		t.Fatalf("DeleteSession: %v", err)
+	}
 	_, err = repo.SessionByToken(ctx, token)
-	assert.ErrorIs(t, err, ErrNotFound)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SessionByToken after delete error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestSessionDraftOfMissingSessionIsNotFound(t *testing.T) {
 	_, err := testRepo(t).SessionDraft(t.Context(), 42)
-	assert.ErrorIs(t, err, ErrNotFound)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SessionDraft error = %v, want ErrNotFound", err)
+	}
 }
 
 func TestExpiredSessionIsRejectedAndPurged(t *testing.T) {
@@ -53,38 +90,67 @@ func TestExpiredSessionIsRejectedAndPurged(t *testing.T) {
 	ctx := t.Context()
 
 	expired, err := repo.CreateSession(ctx, 1, -time.Minute)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession(expired): %v", err)
+	}
 	live, err := repo.CreateSession(ctx, 1, time.Hour)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession(live): %v", err)
+	}
 
 	_, err = repo.SessionByToken(ctx, expired)
-	assert.ErrorIs(t, err, ErrNotFound)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SessionByToken(expired) error = %v, want ErrNotFound", err)
+	}
 
-	require.NoError(t, repo.PurgeExpiredSessions(ctx))
+	if err := repo.PurgeExpiredSessions(ctx); err != nil {
+		t.Fatalf("PurgeExpiredSessions: %v", err)
+	}
 	var count int64
-	require.NoError(t, repo.db.Model(&model.Session{}).Count(&count).Error)
-	assert.Equal(t, int64(1), count)
+	if err := repo.db.Model(&model.Session{}).Count(&count).Error; err != nil {
+		t.Fatalf("Count: %v", err)
+	}
+	if count != 1 {
+		t.Errorf("sessions after purge = %d, want 1", count)
+	}
 
-	_, err = repo.SessionByToken(ctx, live)
-	assert.NoError(t, err)
+	if _, err := repo.SessionByToken(ctx, live); err != nil {
+		t.Errorf("SessionByToken(live): %v", err)
+	}
 }
 
 func TestExtendSessionMovesExpiryButNotForExpiredSessions(t *testing.T) {
 	repo := testRepo(t)
 	ctx := t.Context()
 	token, err := repo.CreateSession(ctx, 7, time.Hour)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
 	sess, err := repo.SessionByToken(ctx, token)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("SessionByToken: %v", err)
+	}
 
 	later := time.Now().Add(48 * time.Hour)
-	require.NoError(t, repo.ExtendSession(ctx, sess.ID, later))
+	if err := repo.ExtendSession(ctx, sess.ID, later); err != nil {
+		t.Fatalf("ExtendSession: %v", err)
+	}
 	got, err := repo.SessionByToken(ctx, token)
-	require.NoError(t, err)
-	assert.WithinDuration(t, later, got.ExpiresAt, time.Second)
+	if err != nil {
+		t.Fatalf("SessionByToken: %v", err)
+	}
+	if d := got.ExpiresAt.Sub(later).Abs(); d > time.Second {
+		t.Errorf("ExpiresAt = %v, want within 1s of %v", got.ExpiresAt, later)
+	}
 
-	require.NoError(t, repo.ExtendSession(ctx, sess.ID, time.Now().Add(-time.Minute)))
-	require.NoError(t, repo.ExtendSession(ctx, sess.ID, later))
+	if err := repo.ExtendSession(ctx, sess.ID, time.Now().Add(-time.Minute)); err != nil {
+		t.Fatalf("ExtendSession(past): %v", err)
+	}
+	if err := repo.ExtendSession(ctx, sess.ID, later); err != nil {
+		t.Fatalf("ExtendSession(later): %v", err)
+	}
 	_, err = repo.SessionByToken(ctx, token)
-	assert.ErrorIs(t, err, ErrNotFound, "an expired session is not revived")
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("an expired session is not revived: error = %v, want ErrNotFound", err)
+	}
 }
