@@ -1,8 +1,6 @@
 package views
 
-import (
-	"github.com/jwhumphries/readwillbe/internal/views/components"
-)
+import "github.com/jwhumphries/readwillbe/internal/views/components"
 
 templ SignInPage(cfg Page, csrf string, err error) {
 	@Layout(cfg, nil, "Sign In - ReadWillBe") {
@@ -32,7 +30,7 @@ templ SignInForm(cfg Page, csrf string, err error) {
 						})
 					</div>
 					if err != nil {
-						@components.AlertError(err.Error())
+						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 					}
 					<div class="card-actions">
 						<button type="submit" class="btn btn-primary w-full">
@@ -83,7 +81,7 @@ templ SignUpForm(csrf string, err error) {
 						})
 					</div>
 					if err != nil {
-						@components.AlertError(err.Error())
+						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 					}
 					<div class="card-actions">
 						<button type="submit" class="btn btn-primary w-full">

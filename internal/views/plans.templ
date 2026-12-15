@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-
 	"github.com/jwhumphries/readwillbe/internal/model"
 	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
@@ -133,7 +132,7 @@ templ PlanCard(plan model.Plan) {
 				</div>
 			</div>
 			if plan.Status == "failed" {
-				@components.AlertError(plan.ErrorMessage)
+				@components.Alert(components.AlertProps{Level: components.LevelError, Message: plan.ErrorMessage})
 			} else if plan.Status == "processing" {
 				<div class="mt-4">
 					<progress class="progress progress-primary w-full"></progress>
@@ -222,7 +221,7 @@ templ CreatePlanForm(cfg Page, user *model.User, err error) {
 							</div>
 						</fieldset>
 						if err != nil {
-							@components.AlertError(err.Error())
+							@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 						}
 						<div class="card-actions justify-end gap-2 mt-6">
 							<a href="/plans" class="btn btn-ghost">
@@ -241,7 +240,7 @@ templ CreatePlanForm(cfg Page, user *model.User, err error) {
 }
 
 templ CreatePlanFormError(err error) {
-	@components.AlertError(err.Error())
+	@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 }
 
 templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
@@ -262,7 +261,7 @@ templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
 				})
 			</form>
 			if err != nil {
-				@components.AlertError(err.Error())
+				@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 			}
 		</div>
 	}
@@ -318,7 +317,7 @@ templ ManualPlanCreate(cfg Page, user *model.User, title string, readings []Manu
 			</form>
 			if err != nil {
 				<div class="mt-4">
-					@components.AlertError(err.Error())
+					@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 				</div>
 			}
 		</div>
@@ -424,7 +423,7 @@ templ ManualPlanForm(title string, readings []ManualReading, err error) {
 			}
 			if err != nil {
 				<div class="mt-4">
-					@components.AlertError(err.Error())
+					@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 				</div>
 			}
 			<div class="card-actions justify-end gap-2 mt-6">

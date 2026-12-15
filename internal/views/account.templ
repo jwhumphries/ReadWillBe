@@ -74,7 +74,7 @@ templ Account(cfg Page, user *model.User) {
 			<div class="card bg-base-200 shadow-xl" data-vapid-key={ cfg.VAPIDPublicKey }>
 				<div class="card-body space-y-4">
 					<h2 class="card-title">Browser Push Notifications</h2>
-					@components.AlertInfo("Enable browser notifications to receive alerts even when the app is closed.")
+					@components.Alert(components.AlertProps{Level: components.LevelInfo, Message: "Enable browser notifications to receive alerts even when the app is closed."})
 					<div id="push-subscription-status">
 						<div class="flex items-center gap-2">
 							<span class="badge badge-neutral" id="subscription-badge">Checking...</span>
@@ -105,7 +105,7 @@ templ Account(cfg Page, user *model.User) {
 				<div class="card bg-base-200 shadow-xl">
 					<div class="card-body space-y-4">
 						<h2 class="card-title">Email Notifications</h2>
-						@components.AlertInfo("Receive your daily readings via email at the time you choose below.")
+						@components.Alert(components.AlertProps{Level: components.LevelInfo, Message: "Receive your daily readings via email at the time you choose below."})
 						<form method="POST" action="/account/settings" class="space-y-4">
 							<input type="hidden" name="section" value="email"/>
 							<label class="flex items-start gap-4 cursor-pointer" for="email_notifications_enabled">
