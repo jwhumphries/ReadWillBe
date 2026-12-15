@@ -21,7 +21,7 @@ import (
 // returns the reloaded user record.
 func postSettings(t *testing.T, db *gorm.DB, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
 	t.Helper()
-	return postSettingsWithCache(t, db, cache.NewUserCache(5*time.Minute, 10*time.Minute), user, form)
+	return postSettingsWithCache(t, db, cache.NewUserCache(5*time.Minute), user, form)
 }
 
 // postSettingsWithCache is postSettings with a caller-supplied user cache, for
@@ -249,7 +249,7 @@ func TestUpdateSettings_InvalidatesCachedUser(t *testing.T) {
 	db := setupTestDB(t)
 	user := createTestUser(t, db, "reader@example.com", "password123")
 
-	userCache := cache.NewUserCache(5*time.Minute, 10*time.Minute)
+	userCache := cache.NewUserCache(5 * time.Minute)
 	userCache.Set(*user)
 
 	rec, _ := postSettingsWithCache(t, db, userCache, user, url.Values{

@@ -147,7 +147,7 @@ invalid-row`
 }
 
 func TestUserCache(t *testing.T) {
-	cache := cache.NewUserCache(100*time.Millisecond, 200*time.Millisecond)
+	cache := cache.NewUserCache(100 * time.Millisecond)
 	user := model.User{
 		Model: gorm.Model{ID: 1},
 		Email: "cache@example.com",
