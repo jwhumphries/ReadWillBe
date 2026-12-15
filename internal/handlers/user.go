@@ -129,7 +129,9 @@ func (a *API) SignInWithEmailAndPassword(c *echo.Context) error {
 	ctx := c.Request().Context()
 	// A fresh token on every sign-in; drop any session this browser held.
 	if old, cookieErr := c.Request().Cookie(mw.SessionCookieName); cookieErr == nil {
-		_ = a.Repo.DeleteSession(ctx, old.Value)
+		if err := a.Repo.DeleteSession(ctx, old.Value); err != nil {
+			c.Logger().Warn("deleting replaced session", "error", err)
+		}
 	}
 	token, err := a.Repo.CreateSession(ctx, user.ID, mw.SessionDuration)
 	if err != nil {

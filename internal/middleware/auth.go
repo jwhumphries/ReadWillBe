@@ -43,7 +43,9 @@ func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg confi
 				user, err = repo.UserByID(ctx, sess.UserID)
 				if err != nil {
 					if errors.Is(err, repository.ErrNotFound) {
-						_ = repo.DeleteSession(ctx, cookie.Value)
+						if err := repo.DeleteSession(ctx, cookie.Value); err != nil {
+							c.Logger().Warn("deleting session of missing user", "error", err)
+						}
 						ClearSessionCookie(c, cfg.SecureCookies)
 						return next(c)
 					}
