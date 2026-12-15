@@ -52,6 +52,7 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 		return fmt.Errorf("loading config: %w", err)
 	}
 	logger := newLogger(cfg.Level())
+	appFS := afero.NewOsFs()
 
 	if cfg.TZ != "" {
 		loc, err := time.LoadLocation(cfg.TZ)
@@ -165,7 +166,6 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 	}
 
 	if cfg.SeedDB {
-		appFS := afero.NewOsFs()
 		if err := seedDatabase(logger, db, appFS); err != nil {
 			return fmt.Errorf("seeding database: %w", err)
 		}
@@ -185,8 +185,6 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 	userCache := cache.NewUserCache(5 * time.Minute)
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
 	e.Use(mw.UserMiddleware(db, userCache, cfg))
-
-	appFS := afero.NewOsFs()
 
 	e.GET("/", dashboardHandler(cfg, db))
 	e.GET("/healthz", func(c *echo.Context) error {
