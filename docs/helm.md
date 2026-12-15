@@ -1,88 +1,61 @@
-# Helm Chart Configuration
+# Helm chart
 
-This guide details the configuration options for the `readwillbe` Helm chart.
-
-## Prerequisites
-
-- Kubernetes cluster
-- Helm 3+ installed
-
-## Installation
+`chart/` follows the app-base template. Installing, upgrading, GitOps and
+how releases stamp the chart are covered in app-base
+[docs/deploy-helm.md](https://github.com/jwhumphries/app-base/blob/main/docs/deploy-helm.md).
+Each `vX.Y.Z` tag publishes chart version `X.Y.Z` to
+`oci://ghcr.io/jwhumphries/charts/readwillbe`, pinned to the image digest
+that release built. Leave `image.digest` and `image.tag` empty in git.
 
 ```bash
-helm install my-readwillbe ./charts/readwillbe
+task deploy:helm CHART_VERSION=0.2.0 VALUES=values-prod.yaml
 ```
 
-## Configuration
+This page lists what ReadWillBe adds to the template's values.
 
-The following table lists the configurable parameters of the ReadWillBe chart and their default values.
+## Environment (`env`)
 
-### General Settings
+Plain `READWILLBE_*` variables, documented in [docker.md](docker.md). The
+chart sets `READWILLBE_DB_PATH` to `<persistence.path>/readwillbe.db`.
 
-| Parameter          | Description             | Default                |
-| ------------------ | ----------------------- | ---------------------- |
-| `replicaCount`     | Number of replicas      | `1`                    |
-| `image.repository` | Image repository        | `readwillbe`           |
-| `image.tag`        | Image tag override      | `""` (`v<appVersion>`) |
-| `service.port`     | Kubernetes Service port | `80`                   |
-| `ingress.enabled`  | Enable Ingress          | `false`                |
-| `ingress.hosts`    | List of ingress hosts   | `chart-example.local`  |
+| Key                             | Default                 |
+| ------------------------------- | ----------------------- |
+| `env.READWILLBE_PORT`           | `":8080"`               |
+| `env.READWILLBE_LOG_LEVEL`      | `info`                  |
+| `env.READWILLBE_ALLOW_SIGNUP`   | `"true"`                |
+| `env.READWILLBE_SEED_DB`        | `"false"`               |
+| `env.READWILLBE_HOSTNAME`       | `http://localhost:8080` |
+| `env.READWILLBE_SECURE_COOKIES` | `"true"`                |
+| `env.TZ`                        | `America/New_York`      |
 
-Charts published from CI pin `image.tag` to the exact image built for that
-release (`v<version>@sha256:<digest>`), and set `version`/`appVersion` from
-`.version`. Leave `image.tag` empty in git.
+Set `env.READWILLBE_HOSTNAME` to the public base URL, scheme included: it
+builds the links inside each digest email. `TZ` is the zone the notification
+worker compares each user's notification time against.
 
-### Application Configuration (`env`)
+## Secrets
 
-These values map directly to environment variables in the container.
+The VAPID and email credentials are read by key, each optional:
+`vapid-public-key`, `vapid-private-key`, `smtp-password`, `resend-api-key`.
 
-| Parameter                     | Description                  | Default                 |
-| ----------------------------- | ---------------------------- | ----------------------- |
-| `env.READWILLBE_PORT`         | Application listening port   | `":8080"`               |
-| `env.READWILLBE_LOG_LEVEL`    | Logging level                | `"info"`                |
-| `env.READWILLBE_ALLOW_SIGNUP` | Enable user registration     | `"true"`                |
-| `env.READWILLBE_HOSTNAME`     | Public base URL, with scheme | `http://localhost:8080` |
-| `env.TZ`                      | Container Timezone           | `"America/New_York"`    |
+- `secrets.existingSecret`: a Secret holding those keys. Recommended.
+- Otherwise the chart renders a Secret from `secrets.vapidPublicKey`,
+  `secrets.vapidPrivateKey`, `secrets.smtpPassword` and
+  `secrets.resendApiKey`.
+- `existingSecret` (the template's key) also works: every key of that Secret
+  becomes an environment variable, so its keys are `READWILLBE_*` names.
 
-### Persistence
+## Email
 
-| Parameter             | Description             | Default |
-| --------------------- | ----------------------- | ------- |
-| `persistence.enabled` | Enable data persistence | `true`  |
-| `persistence.size`    | PVC Size                | `1Gi`   |
-| `persistence.path`    | Mount path for data     | `/data` |
+`email.provider` is `smtp`, `resend` or empty (off).
 
-### Secrets
+- SMTP: `email.smtp.host`, `port`, `username`, `from`, `tls`
+  (`none`, `starttls` or `tls`).
+- Resend: `email.resend.from`.
 
-**Important:** For production, it is recommended to pass secrets via a separate values file or `--set` arguments rather than committing them to `values.yaml`.
+## Persistence
 
-| Parameter                 | Description                              | Required |
-| ------------------------- | ---------------------------------------- | :------: |
-| `secrets.vapidPublicKey`  | VAPID Public Key for Push Notifications  |    No    |
-| `secrets.vapidPrivateKey` | VAPID Private Key for Push Notifications |    No    |
-| `secrets.smtpPassword`    | SMTP Password (if using SMTP)            |    No    |
-| `secrets.resendApiKey`    | Resend API Key (if using Resend)         |    No    |
-
-### Email Configuration
-
-Configure one of the following providers under the `email` section.
-
-**Also set `env.READWILLBE_HOSTNAME`** to your public base URL, scheme included
-(e.g. `https://read.my-domain.com`). It is what builds the dashboard and
-settings links inside each digest; left at the default those links point at
-`localhost`.
-
-**SMTP (`email.provider: "smtp"`)**
-
-- `email.smtp.host`
-- `email.smtp.port`
-- `email.smtp.username`
-- `email.smtp.from`
-- `email.smtp.tls`
-
-**Resend (`email.provider: "resend"`)**
-
-- `email.resend.from`
+`persistence.path` (default `/data`) is where the volume is mounted and the
+database lives. `persistence.existingClaim` mounts a PVC you manage.
 
 ## Example `values-prod.yaml`
 
@@ -90,27 +63,19 @@ settings links inside each digest; left at the default those links point at
 ingress:
   enabled: true
   hosts:
-    - host: read.my-domain.com
+    - host: read.example.com
       paths:
         - path: /
           pathType: Prefix
 
 env:
-  READWILLBE_HOSTNAME: 'https://read.my-domain.com'
+  READWILLBE_HOSTNAME: https://read.example.com
 
 secrets:
-  smtpPassword: 'my-smtp-password'
+  existingSecret: readwillbe-app-secret
 
 email:
-  provider: 'smtp'
-  smtp:
-    host: 'smtp.gmail.com'
-    username: 'me@gmail.com'
-    from: 'ReadWillBe <me@gmail.com>'
-```
-
-Install with custom values:
-
-```bash
-helm install readwillbe ./charts/readwillbe -f values-prod.yaml
+  provider: resend
+  resend:
+    from: ReadWillBe <noreply@example.com>
 ```

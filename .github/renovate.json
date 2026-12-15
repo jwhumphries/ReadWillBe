@@ -20,8 +20,8 @@
   ],
   "packageRules": [
     {
-      "description": "The chart's image.tag is stamped by the release workflow; keep it empty in git",
-      "matchFileNames": ["charts/readwillbe/values.yaml"],
+      "description": "The chart's image.digest is stamped by the release workflow; keep it empty in git",
+      "matchFileNames": ["chart/values.yaml"],
       "enabled": false
     },
     {
