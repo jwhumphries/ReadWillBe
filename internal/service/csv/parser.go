@@ -23,17 +23,12 @@ const (
 	MaxContentLength = 10000
 )
 
-// FormulaInjectionPrefixes are characters that could trigger formula execution in spreadsheet applications
-var FormulaInjectionPrefixes = []string{"=", "+", "-", "@", "\t", "\r"}
+// formulaInjectionPrefixes are characters that could trigger formula execution in spreadsheet applications
+const formulaInjectionPrefixes = "=+-@\t\r"
 
 // IsFormulaInjection checks if a string starts with characters that could trigger formula execution
 func IsFormulaInjection(s string) bool {
-	for _, prefix := range FormulaInjectionPrefixes {
-		if strings.HasPrefix(s, prefix) {
-			return true
-		}
-	}
-	return false
+	return s != "" && strings.IndexByte(formulaInjectionPrefixes, s[0]) >= 0
 }
 
 // ParseCSV reads a CSV stream from r and converts each data row into a
