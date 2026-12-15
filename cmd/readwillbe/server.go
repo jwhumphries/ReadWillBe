@@ -17,7 +17,6 @@ import (
 	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
-	"github.com/pkg/errors"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
@@ -47,14 +46,14 @@ func render(ctx *echo.Context, status int, t templ.Component) error {
 func runServer(cmd *cobra.Command, cfgFile string) error {
 	cfg, err := config.Load(cfgFile, cmd.Flags())
 	if err != nil {
-		return errors.Wrap(err, "loading config")
+		return fmt.Errorf("loading config: %w", err)
 	}
 	logger := newLogger(cfg.Level())
 
 	if cfg.TZ != "" {
 		loc, err := time.LoadLocation(cfg.TZ)
 		if err != nil {
-			return errors.Wrap(err, "failed to load timezone")
+			return fmt.Errorf("loading timezone: %w", err)
 		}
 		time.Local = loc
 	}
@@ -146,12 +145,12 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 
 	db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
 	if err != nil {
-		return errors.Wrap(err, "failed to connect database")
+		return fmt.Errorf("opening database: %w", err)
 	}
 
 	sqlDB, err := db.DB()
 	if err != nil {
-		return errors.Wrap(err, "failed to get underlying sql.DB")
+		return fmt.Errorf("getting underlying sql.DB: %w", err)
 	}
 
 	sqlDB.SetMaxIdleConns(1)
@@ -159,13 +158,13 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 	sqlDB.SetConnMaxLifetime(time.Hour)
 
 	if err := migrateDB(db); err != nil {
-		return errors.Wrap(err, "failed to migrate")
+		return fmt.Errorf("migrating database: %w", err)
 	}
 
 	if cfg.SeedDB {
 		appFS := afero.NewOsFs()
 		if err := seedDatabase(logger, db, appFS); err != nil {
-			return errors.Wrap(err, "seeding database")
+			return fmt.Errorf("seeding database: %w", err)
 		}
 	}
 

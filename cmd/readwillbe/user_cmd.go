@@ -2,12 +2,12 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	sqlite "github.com/ncruces/go-sqlite3/gormlite"
-	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
@@ -34,10 +34,10 @@ and signs that user out everywhere. For example:
 			}
 			db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
 			if err != nil {
-				return errors.Wrap(err, "opening database")
+				return fmt.Errorf("opening database: %w", err)
 			}
 			if err := migrateDB(db); err != nil {
-				return errors.Wrap(err, "migrating database")
+				return fmt.Errorf("migrating database: %w", err)
 			}
 			if err := setPassword(db, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
 				return err
@@ -60,19 +60,19 @@ and signs that user out everywhere. For example:
 func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) error {
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
-		return errors.Wrap(err, "reading password from stdin")
+		return fmt.Errorf("reading password from stdin: %w", err)
 	}
 	password := strings.TrimRight(line, "\r\n")
 	if len(password) < MinPasswordLength || len(password) > MaxPasswordLength {
-		return errors.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)
+		return fmt.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)
 	}
 
 	user, err := repository.GetUserByEmail(db, email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return errors.Errorf("no user with email %s", email)
+			return fmt.Errorf("no user with email %s", email)
 		}
-		return errors.Wrap(err, "finding user")
+		return fmt.Errorf("finding user: %w", err)
 	}
 
 	hash, err := hasher.Hash(password)
@@ -82,8 +82,11 @@ func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) e
 
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(&user).Update("password", hash).Error; err != nil {
-			return errors.Wrap(err, "updating password")
+			return fmt.Errorf("updating password: %w", err)
 		}
-		return errors.Wrap(repository.DeleteUserSessions(tx, user.ID), "deleting sessions")
+		if err := repository.DeleteUserSessions(tx, user.ID); err != nil {
+			return fmt.Errorf("deleting sessions: %w", err)
+		}
+		return nil
 	})
 }

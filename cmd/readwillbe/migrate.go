@@ -1,7 +1,8 @@
 package main
 
 import (
-	"github.com/pkg/errors"
+	"fmt"
+
 	"gorm.io/gorm"
 
 	"readwillbe/internal/model"
@@ -17,12 +18,12 @@ func migrateDB(db *gorm.DB) error {
 		!migrator.HasColumn(&model.User{}, "EmailNotificationTime")
 
 	if err := db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{}, &model.Session{}); err != nil {
-		return errors.Wrap(err, "auto-migrating schema")
+		return fmt.Errorf("auto-migrating schema: %w", err)
 	}
 
 	if backfillEmailTime {
 		if err := db.Exec("UPDATE users SET email_notification_time = notification_time").Error; err != nil {
-			return errors.Wrap(err, "backfilling email notification time")
+			return fmt.Errorf("backfilling email notification time: %w", err)
 		}
 	}
 

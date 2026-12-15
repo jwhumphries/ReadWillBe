@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"readwillbe/internal/model"
-
-	"github.com/pkg/errors"
 )
 
 // Limits applied to incoming CSV files.
@@ -45,7 +43,7 @@ func ParseCSV(r io.Reader) ([]model.Reading, error) {
 	reader.TrimLeadingSpace = true
 	records, err := reader.ReadAll()
 	if err != nil {
-		return nil, errors.Wrap(err, "reading CSV (ensure proper quoting)")
+		return nil, fmt.Errorf("reading CSV (ensure proper quoting): %w", err)
 	}
 
 	if len(records) < 2 {

@@ -3,12 +3,12 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/pkg/errors"
 	"github.com/spf13/afero"
 	"gorm.io/gorm"
 
@@ -25,7 +25,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 	var users []model.User
 	err := db.Where("email = ?", "testy@testicular.test").Limit(1).Find(&users).Error
 	if err != nil {
-		return errors.Wrap(err, "checking for test user")
+		return fmt.Errorf("checking for test user: %w", err)
 	}
 
 	if len(users) > 0 {
@@ -35,7 +35,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 		logger.Info("creating test user")
 		hash, err := auth.NewDefaultHasher().Hash("password123")
 		if err != nil {
-			return errors.Wrap(err, "generating password hash")
+			return fmt.Errorf("generating password hash: %w", err)
 		}
 
 		testUser = model.User{
@@ -46,7 +46,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 		}
 
 		if err := db.Create(&testUser).Error; err != nil {
-			return errors.Wrap(err, "creating test user")
+			return fmt.Errorf("creating test user: %w", err)
 		}
 		logger.Info("created test user", "email", testUser.Email, "password", "password123")
 	}
@@ -58,7 +58,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 			logger.Info("test directory not found, skipping plan seeding")
 			return nil
 		}
-		return errors.Wrap(err, "reading test directory")
+		return fmt.Errorf("reading test directory: %w", err)
 	}
 
 	for _, file := range files {
@@ -77,7 +77,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 		// Check if plan already exists
 		var existingPlanCount int64
 		if err := db.Model(&model.Plan{}).Where("user_id = ? AND title = ?", testUser.ID, planTitle).Count(&existingPlanCount).Error; err != nil {
-			return errors.Wrapf(err, "checking existence of plan %s", planTitle)
+			return fmt.Errorf("checking existence of plan %s: %w", planTitle, err)
 		}
 
 		if existingPlanCount > 0 {
@@ -89,14 +89,14 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 
 		f, err := fs.Open(filepath.Join("test", filename))
 		if err != nil {
-			return errors.Wrapf(err, "opening file %s", filename)
+			return fmt.Errorf("opening file %s: %w", filename, err)
 		}
 
 		readings, err := csvservice.ParseCSV(f)
 		f.Close() // Close immediately after reading
 
 		if err != nil {
-			return errors.Wrapf(err, "parsing CSV %s", filename)
+			return fmt.Errorf("parsing CSV %s: %w", filename, err)
 		}
 
 		plan := model.Plan{
@@ -106,7 +106,7 @@ func seedDatabase(logger *slog.Logger, db *gorm.DB, fs afero.Fs) error {
 		}
 
 		if err := db.Create(&plan).Error; err != nil {
-			return errors.Wrapf(err, "creating plan %s", planTitle)
+			return fmt.Errorf("creating plan %s: %w", planTitle, err)
 		}
 
 		logger.Info("created plan", "plan", planTitle, "readings", len(readings))

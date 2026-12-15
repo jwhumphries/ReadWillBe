@@ -3,10 +3,10 @@
 package auth
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/pkg/errors"
 )
 
 // Hasher hashes and verifies passwords with argon2id. Verification reads the
@@ -31,7 +31,10 @@ func NewDefaultHasher() *Hasher {
 // Hash returns the encoded argon2id hash of password.
 func (h *Hasher) Hash(password string) (string, error) {
 	hash, err := argon2id.CreateHash(password, h.params)
-	return hash, errors.Wrap(err, "hashing password")
+	if err != nil {
+		return "", fmt.Errorf("hashing password: %w", err)
+	}
+	return hash, nil
 }
 
 // Verify reports whether password matches the encoded hash. A hash that is not

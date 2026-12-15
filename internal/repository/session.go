@@ -1,9 +1,9 @@
 package repository
 
 import (
+	"fmt"
 	"time"
 
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
@@ -20,7 +20,7 @@ func CreateSession(db *gorm.DB, userID uint, duration time.Duration) (string, er
 		ExpiresAt: time.Now().Add(duration),
 	}
 	if err := db.Create(&session).Error; err != nil {
-		return "", errors.Wrap(err, "creating session")
+		return "", fmt.Errorf("creating session: %w", err)
 	}
 	return token, nil
 }
@@ -60,8 +60,10 @@ func PurgeExpiredSessions(db *gorm.DB) error {
 // GetSessionDraft returns the draft plan JSON stored on a session.
 func GetSessionDraft(db *gorm.DB, sessionID uint) (string, error) {
 	var session model.Session
-	err := db.Select("draft").Where("id = ?", sessionID).First(&session).Error
-	return session.Draft, errors.Wrap(err, "getting session draft")
+	if err := db.Select("draft").Where("id = ?", sessionID).First(&session).Error; err != nil {
+		return "", fmt.Errorf("getting session draft: %w", err)
+	}
+	return session.Draft, nil
 }
 
 // SaveSessionDraft stores the draft plan JSON on a session.

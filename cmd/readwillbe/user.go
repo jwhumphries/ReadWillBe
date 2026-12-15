@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
@@ -74,13 +73,13 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		}
 
 		if dbErr := repository.CreateUser(db, &user); dbErr != nil {
-			wrappedErr := errors.Wrap(dbErr, "Create user error")
+			wrappedErr := fmt.Errorf("creating user: %w", dbErr)
 			return render(c, 422, views.SignUpPage(cfg, csrf, wrappedErr))
 		}
 
 		token, err := repository.CreateSession(db.WithContext(c.Request().Context()), user.ID, mw.SessionDuration)
 		if err != nil {
-			return render(c, 422, views.SignUpPage(cfg, csrf, errors.Wrap(err, "Internal server error")))
+			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("internal server error: %w", err)))
 		}
 		mw.SetSessionCookie(c, token, cfg.IsProduction())
 
@@ -130,7 +129,7 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 		}
 		token, err := repository.CreateSession(ctxDB, user.ID, mw.SessionDuration)
 		if err != nil {
-			return render(c, 422, views.SignInPage(cfg, csrf, errors.Wrap(err, "Internal server error")))
+			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("internal server error: %w", err)))
 		}
 		mw.SetSessionCookie(c, token, cfg.IsProduction())
 

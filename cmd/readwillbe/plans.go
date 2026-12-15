@@ -2,13 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v5"
-	"github.com/pkg/errors"
 	"github.com/spf13/afero"
 	"gorm.io/gorm"
 
@@ -379,7 +379,7 @@ func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 		for _, mr := range formReadings {
 			parsedDate, dateType, parseErr := csvservice.ParseDate(mr.Date)
 			if parseErr != nil {
-				return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, errors.Wrap(parseErr, fmt.Sprintf("invalid date: %s", mr.Date))))
+				return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, fmt.Errorf("invalid date: %s: %w", mr.Date, parseErr)))
 			}
 			readings = append(readings, model.Reading{
 				Date:     parsedDate,
@@ -412,7 +412,7 @@ func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 		})
 
 		if txErr != nil {
-			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, errors.Wrap(txErr, "failed to create plan")))
+			return render(c, 422, views.ManualPlanCreate(cfg, &user, title, draftReadings, fmt.Errorf("creating plan: %w", txErr)))
 		}
 
 		return c.Redirect(http.StatusFound, "/plans")
@@ -461,14 +461,14 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 
 		src, err := file.Open()
 		if err != nil {
-			return render(c, 422, views.CreatePlanFormError(errors.Wrap(err, "Failed to open file")))
+			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("opening file: %w", err)))
 		}
 		defer func() { _ = src.Close() }()
 
 		// Create a temp file to store the CSV
 		tempFile, err := afero.TempFile(fs, "", "plan-upload-*.csv")
 		if err != nil {
-			return render(c, 422, views.CreatePlanFormError(errors.Wrap(err, "Failed to create temp file")))
+			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("creating temp file: %w", err)))
 		}
 		tempPath := tempFile.Name()
 		// We don't defer fs.Remove here because the goroutine needs it.
@@ -477,7 +477,7 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 		if _, err := io.Copy(tempFile, src); err != nil {
 			_ = tempFile.Close()
 			_ = fs.Remove(tempPath)
-			return render(c, 422, views.CreatePlanFormError(errors.Wrap(err, "Failed to save CSV")))
+			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("saving CSV: %w", err)))
 		}
 		_ = tempFile.Close()
 
@@ -490,7 +490,7 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 
 		if err := db.WithContext(c.Request().Context()).Create(&plan).Error; err != nil {
 			_ = fs.Remove(tempPath)
-			return render(c, 422, views.CreatePlanFormError(errors.Wrap(err, "Failed to create plan record")))
+			return render(c, 422, views.CreatePlanFormError(fmt.Errorf("creating plan record: %w", err)))
 		}
 
 		// Process CSV in background
@@ -676,7 +676,7 @@ func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 			for _, fr := range formReadings {
 				parsedDate, dateType, parseErr := csvservice.ParseDate(fr.Date)
 				if parseErr != nil {
-					return errors.Wrap(parseErr, fmt.Sprintf("invalid date: %s", fr.Date))
+					return fmt.Errorf("invalid date: %s: %w", fr.Date, parseErr)
 				}
 
 				// Try to parse ID as uint to check if it's an existing reading
@@ -730,7 +730,7 @@ func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 		})
 
 		if err != nil {
-			return render(c, 422, views.EditPlan(cfg, &user, plan, errors.Wrap(err, "Failed to update plan")))
+			return render(c, 422, views.EditPlan(cfg, &user, plan, fmt.Errorf("updating plan: %w", err)))
 		}
 
 		return c.Redirect(http.StatusFound, "/plans")

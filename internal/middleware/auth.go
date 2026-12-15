@@ -3,10 +3,11 @@
 package middleware
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
@@ -35,7 +36,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 					ClearSessionCookie(c, cfg.IsProduction())
 					return next(c)
 				}
-				return errors.Wrap(err, "getting session")
+				return fmt.Errorf("getting session: %w", err)
 			}
 
 			user, found := userCache.Get(sess.UserID)
@@ -47,7 +48,7 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) 
 						ClearSessionCookie(c, cfg.IsProduction())
 						return next(c)
 					}
-					return errors.Wrap(err, "getting user by id")
+					return fmt.Errorf("getting user by id: %w", err)
 				}
 				userCache.Set(user)
 			}

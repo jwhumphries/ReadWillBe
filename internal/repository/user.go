@@ -1,18 +1,21 @@
 package repository
 
 import (
-	"readwillbe/internal/model"
+	"errors"
+	"fmt"
 
-	"github.com/pkg/errors"
 	"gorm.io/gorm"
+
+	"readwillbe/internal/model"
 )
 
 // GetUserByID returns the user with the given primary key, preloading their plans.
 func GetUserByID(db *gorm.DB, id uint) (model.User, error) {
 	var user model.User
-	err := db.Preload("Plans").First(&user, "id = ?", id).Error
-
-	return user, errors.Wrap(err, "Finding user")
+	if err := db.Preload("Plans").First(&user, "id = ?", id).Error; err != nil {
+		return user, fmt.Errorf("finding user: %w", err)
+	}
+	return user, nil
 }
 
 // UserExists reports whether a user with the given email is present in db.
