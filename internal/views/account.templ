@@ -1,11 +1,12 @@
 package views
 
 import (
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
 	"readwillbe/internal/views/components"
 )
 
-templ Account(cfg model.Config, user *model.User) {
+templ Account(cfg config.Config, user *model.User) {
 	@Layout(cfg, user, "Account - ReadWillBe") {
 		<div class="max-w-2xl mx-auto space-y-6">
 			<h1 class="text-3xl font-bold">Account Settings</h1>

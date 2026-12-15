@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"readwillbe/internal/config"
+
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
 
@@ -50,7 +52,7 @@ func TestUserExists(t *testing.T) {
 
 func TestSignUpWithEmailAndPassword(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := model.Config{AllowSignup: true}
+	cfg := config.Config{AllowSignup: true}
 
 	t.Run("successful signup", func(t *testing.T) {
 		e := echo.New()
@@ -153,7 +155,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 
 func TestSignInWithEmailAndPassword(t *testing.T) {
 	db := setupTestDB(t)
-	cfg := model.Config{}
+	cfg := config.Config{}
 	createTestUser(t, db, "login@example.com", "correctpassword123")
 
 	t.Run("successful login", func(t *testing.T) {

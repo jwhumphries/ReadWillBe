@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
 	emailservice "readwillbe/internal/service/email"
 	"readwillbe/internal/views"
 )
@@ -31,7 +31,7 @@ func isValidEmail(email string) bool {
 	return err == nil
 }
 
-func accountHandler(cfg model.Config, _ *gorm.DB) echo.HandlerFunc {
+func accountHandler(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -102,7 +102,7 @@ func updateSettings(db *gorm.DB, userCache *cache.UserCache) echo.HandlerFunc {
 	}
 }
 
-func sendTestEmailHandler(cfg model.Config) echo.HandlerFunc {
+func sendTestEmailHandler(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if !cfg.EmailEnabled() {
 			return c.String(http.StatusServiceUnavailable, "Email not configured")

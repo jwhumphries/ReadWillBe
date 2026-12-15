@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
 )
@@ -19,7 +20,7 @@ import (
 // on the request context. Unknown or expired tokens clear the cookie. Sessions
 // slide: once [SessionRenewAfter] has passed since the last renewal, expiry
 // moves to now+[SessionDuration] and the cookie is reissued to match.
-func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) echo.MiddlewareFunc {
+func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			cookie, err := c.Request().Cookie(SessionCookieName)

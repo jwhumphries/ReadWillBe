@@ -13,6 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/config"
+
 	"readwillbe/internal/model"
 )
 
@@ -86,10 +88,10 @@ func TestProcessNotifications_SendsEmailAtEmailTime(t *testing.T) {
 
 	emails := &recordingEmailService{}
 
-	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "07:00"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, db, emails, false, atClock(t, "07:00"))
 	assert.Empty(t, emails.digests, "the push time must not trigger the email digest")
 
-	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "18:30"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, db, emails, false, atClock(t, "18:30"))
 	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
 }
 
@@ -103,7 +105,7 @@ func TestProcessNotifications_SendsEmailWithoutPushTime(t *testing.T) {
 	})
 
 	emails := &recordingEmailService{}
-	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "06:15"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, db, emails, false, atClock(t, "06:15"))
 
 	assert.Equal(t, []string{"reader@example.com"}, emails.digests)
 }
@@ -116,13 +118,13 @@ func TestProcessNotifications_SkipsDisabledEmail(t *testing.T) {
 	})
 
 	emails := &recordingEmailService{}
-	processNotifications(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, db, emails, false, atClock(t, "06:15"))
+	processNotifications(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, db, emails, false, atClock(t, "06:15"))
 
 	assert.Empty(t, emails.digests)
 }
 
 func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {
-	cfg := model.Config{VAPIDPublicKey: "public", VAPIDPrivateKey: "private"}
+	cfg := config.Config{VAPIDPublicKey: "public", VAPIDPrivateKey: "private"}
 	db := setupTestDB(t)
 	ctx, cancel := context.WithCancel(t.Context())
 
@@ -150,7 +152,7 @@ func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {
 func TestRunNotificationWorker_ReturnsWhenUnconfigured(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
-		RunNotificationWorker(t.Context(), slog.New(slog.DiscardHandler), model.Config{}, nil)
+		RunNotificationWorker(t.Context(), slog.New(slog.DiscardHandler), config.Config{}, nil)
 		close(done)
 	}()
 

@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
 )
 
@@ -89,7 +90,7 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
-	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
+	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
 	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, db, user)
 
@@ -122,7 +123,7 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
-	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
+	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
 	now := atClock(t, "07:00")
 	ctx, cancel := context.WithCancel(t.Context())

@@ -1,3 +1,4 @@
+// Package model defines the core domain types used by the readwillbe server.
 package model
 
 import (

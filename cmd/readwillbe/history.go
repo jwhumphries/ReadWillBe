@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/views"
@@ -11,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func historyHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func historyHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

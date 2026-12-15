@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -29,7 +30,7 @@ func mutationRouter(t *testing.T, db *gorm.DB, user *model.User) (*echo.Echo, *h
 	require.NoError(t, err)
 	e := echo.New()
 	e.Pre(mw.MethodOverride())
-	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), model.Config{}))
+	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), config.Config{}))
 	e.GET("/plans", func(c *echo.Context) error { return c.String(http.StatusOK, "plans") })
 	e.DELETE("/plans/draft", deleteDraft(db))
 	e.DELETE("/plans/:id", deletePlan(db))

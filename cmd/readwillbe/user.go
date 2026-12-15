@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -24,14 +25,14 @@ const (
 	MaxPasswordLength = 128
 )
 
-func signUp(cfg model.Config) echo.HandlerFunc {
+func signUp(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		csrf, _ := c.Get("csrf").(string)
 		return render(c, 200, views.SignUpPage(cfg, csrf, nil))
 	}
 }
 
-func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hasher) echo.HandlerFunc {
+func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		name := c.FormValue("name")
 		email := c.FormValue("email")
@@ -87,14 +88,14 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hash
 	}
 }
 
-func signIn(cfg model.Config) echo.HandlerFunc {
+func signIn(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		csrf, _ := c.Get("csrf").(string)
 		return render(c, 200, views.SignInPage(cfg, csrf, nil))
 	}
 }
 
-func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hasher) echo.HandlerFunc {
+func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		email := c.FormValue("email")
 		password := c.FormValue("password")
@@ -137,7 +138,7 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hash
 	}
 }
 
-func signOut(db *gorm.DB, cfg model.Config) echo.HandlerFunc {
+func signOut(db *gorm.DB, cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if cookie, err := c.Request().Cookie(mw.SessionCookieName); err == nil {
 			if err := repository.DeleteSession(db.WithContext(c.Request().Context()), cookie.Value); err != nil {

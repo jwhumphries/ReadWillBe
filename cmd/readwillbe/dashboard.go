@@ -7,6 +7,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -14,7 +15,7 @@ import (
 	"readwillbe/internal/views/partials"
 )
 
-func dashboardHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func dashboardHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

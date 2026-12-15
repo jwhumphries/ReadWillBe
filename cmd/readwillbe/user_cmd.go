@@ -9,10 +9,10 @@ import (
 	sqlite "github.com/ncruces/go-sqlite3/gormlite"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
+	"readwillbe/internal/config"
 	"readwillbe/internal/repository"
 )
 
@@ -32,7 +32,11 @@ and signs that user out everywhere. For example:
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		db, err := gorm.Open(sqlite.Open(viper.GetString("db_path")), &gorm.Config{})
+		cfg, err := config.Read(cfgFile, cmd.Flags())
+		if err != nil {
+			return err
+		}
+		db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
 		if err != nil {
 			return errors.Wrap(err, "opening database")
 		}

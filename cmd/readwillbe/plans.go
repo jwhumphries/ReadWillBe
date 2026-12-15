@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/afero"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -25,7 +26,7 @@ const (
 	MaxContentLength = 2000
 )
 
-func plansListHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func plansListHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -49,7 +50,7 @@ func plansListHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func createPlanForm(cfg model.Config, _ *gorm.DB) echo.HandlerFunc {
+func createPlanForm(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -125,7 +126,7 @@ func clearDraftData(c *echo.Context, db *gorm.DB) error {
 	return nil
 }
 
-func manualPlanForm(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func manualPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -335,7 +336,7 @@ func deleteDraft(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func createManualPlan(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -607,7 +608,7 @@ func deletePlan(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func editPlanForm(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func editPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -628,7 +629,7 @@ func editPlanForm(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func editPlan(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
+func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

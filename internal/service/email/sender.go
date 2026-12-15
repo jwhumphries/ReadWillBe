@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"time"
 
+	"readwillbe/internal/config"
+
 	"readwillbe/internal/model"
 
 	mail "github.com/wneessen/go-mail"
@@ -31,7 +33,7 @@ type Service interface {
 
 // NewService returns the email service implementation matching
 // cfg.EmailProvider, or an error if the provider is unset or unrecognised.
-func NewService(cfg model.Config) (Service, error) {
+func NewService(cfg config.Config) (Service, error) {
 	switch cfg.EmailProvider {
 	case "smtp":
 		return &SMTPService{cfg: cfg}, nil
@@ -46,7 +48,7 @@ func NewService(cfg model.Config) (Service, error) {
 
 // SMTPService delivers email through an SMTP server.
 type SMTPService struct {
-	cfg model.Config
+	cfg config.Config
 }
 
 // SendDailyDigest renders and sends the daily reading digest for user.
@@ -112,7 +114,7 @@ func (s *SMTPService) send(to, subject, htmlBody, textBody string) error {
 
 // ResendService delivers email through the Resend HTTP API.
 type ResendService struct {
-	cfg    model.Config
+	cfg    config.Config
 	client *http.Client
 }
 

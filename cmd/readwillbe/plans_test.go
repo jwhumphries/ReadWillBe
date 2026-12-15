@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 
@@ -306,7 +307,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", editPlan(model.Config{}, db))
+		e.POST("/plans/:id/edit", editPlan(config.Config{}, db))
 
 		// Prepare JSON payload for readings
 		// 1. Update Reading 1
@@ -367,7 +368,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", editPlan(model.Config{}, db))
+		e.POST("/plans/:id/edit", editPlan(config.Config{}, db))
 
 		form := make(url.Values)
 		form.Set("title", "Updated Title")

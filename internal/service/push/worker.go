@@ -12,6 +12,8 @@ import (
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/config"
+
 	"readwillbe/internal/model"
 	"readwillbe/internal/service/email"
 )
@@ -29,7 +31,7 @@ const (
 
 // RunNotificationWorker runs the notification loop until ctx is done. It
 // returns at once when no notification transport is configured.
-func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg model.Config, db *gorm.DB) {
+func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB) {
 	pushEnabled := cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != ""
 	emailEnabled := cfg.EmailEnabled()
 
@@ -82,7 +84,7 @@ func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg model.C
 // processNotifications sends the push and email notifications scheduled for the
 // minute containing now. Push and email each have their own time, so a user is
 // considered for a channel only when that channel's time matches.
-func processNotifications(ctx context.Context, logger *slog.Logger, cfg model.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
+func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
 	currentTime := now.In(time.Local).Format("15:04")
 
 	var users []model.User
@@ -158,7 +160,7 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg model.Co
 // SendPushNotification dispatches the daily-reading push payload to every
 // stored subscription for user, deleting any subscriptions the push gateway
 // reports as gone.
-func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg model.Config, db *gorm.DB, user model.User) {
+func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, user model.User) {
 	baseURL := cfg.BaseURL()
 	payload := map[string]interface{}{
 		"title": "ReadWillBe",
@@ -184,7 +186,7 @@ func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg model.Co
 	}
 }
 
-func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg model.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
+func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
 	sub := &webpush.Subscription{
 		Endpoint: subscription.Endpoint,
 		Keys: webpush.Keys{

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 )
@@ -27,7 +28,7 @@ type sessionApp struct {
 
 func newSessionApp(t *testing.T) *sessionApp {
 	db := setupTestDB(t)
-	cfg := model.Config{}
+	cfg := config.Config{}
 	e := echo.New()
 	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), cfg))
 	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, newTestHasher()))
@@ -244,7 +245,7 @@ func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
 	db := setupTestDB(t)
 	require.NoError(t, db.Migrator().DropTable(&model.Session{}))
 	e := echo.New()
-	e.POST("/auth/sign-out", signOut(db, model.Config{}))
+	e.POST("/auth/sign-out", signOut(db, config.Config{}))
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/sign-out", nil)
 	req.AddCookie(&http.Cookie{Name: mw.SessionCookieName, Value: "token"})

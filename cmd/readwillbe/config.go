@@ -4,33 +4,40 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+
+	"readwillbe/internal/config"
 )
 
 var configCmd = &cobra.Command{
 	Use:   "config",
 	Short: "Validate and display the current configuration",
 	Long:  `Shows the merged configuration from defaults, config file, environment variables, and flags.`,
-	Run: func(_ *cobra.Command, _ []string) {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		cfg, err := config.Read(cfgFile, cmd.Flags())
+		if err != nil {
+			return err
+		}
+
 		fmt.Println("Current Configuration:")
 		fmt.Println("======================")
 
-		if viper.ConfigFileUsed() != "" {
-			fmt.Printf("Config file: %s\n", viper.ConfigFileUsed())
+		if cfg.File != "" {
+			fmt.Printf("Config file: %s\n", cfg.File)
 		} else {
 			fmt.Println("Config file: none (using defaults and environment variables)")
 		}
 
 		fmt.Println()
-		fmt.Printf("  port:         %s\n", viper.GetString("port"))
-		fmt.Printf("  log_level:    %s\n", viper.GetString("log_level"))
-		fmt.Printf("  db_path:      %s\n", viper.GetString("db_path"))
-		fmt.Printf("  allow_signup: %t\n", viper.GetBool("allow_signup"))
-		fmt.Printf("  seed_db:      %t\n", viper.GetBool("seed_db"))
+		fmt.Printf("  port:         %s\n", cfg.Port)
+		fmt.Printf("  log_level:    %s\n", cfg.LogLevel)
+		fmt.Printf("  db_path:      %s\n", cfg.DBPath)
+		fmt.Printf("  allow_signup: %t\n", cfg.AllowSignup)
+		fmt.Printf("  seed_db:      %t\n", cfg.SeedDB)
 
-		if viper.IsSet("tz") {
-			fmt.Printf("  tz:           %s\n", viper.GetString("tz"))
+		if cfg.TZ != "" {
+			fmt.Printf("  tz:           %s\n", cfg.TZ)
 		}
+		return nil
 	},
 }
 

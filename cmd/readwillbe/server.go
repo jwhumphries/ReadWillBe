@@ -20,13 +20,12 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"golang.org/x/time/rate"
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
 	"readwillbe/internal/service/push"
 	"readwillbe/static"
@@ -46,20 +45,18 @@ func render(ctx *echo.Context, status int, t templ.Component) error {
 }
 
 func runServer(cmd *cobra.Command, _ []string) error {
-	logger := newLogger(viper.GetString("log_level"))
+	cfg, err := config.Load(cfgFile, cmd.Flags())
+	if err != nil {
+		return errors.Wrap(err, "loading config")
+	}
+	logger := newLogger(cfg.Level())
 
-	tz := viper.GetString("tz")
-	if tz != "" {
-		loc, err := time.LoadLocation(tz)
+	if cfg.TZ != "" {
+		loc, err := time.LoadLocation(cfg.TZ)
 		if err != nil {
 			return errors.Wrap(err, "failed to load timezone")
 		}
 		time.Local = loc
-	}
-
-	cfg, err := model.ConfigFromViper()
-	if err != nil {
-		return errors.Wrap(err, "loading config from viper")
 	}
 
 	e := echo.New()
@@ -267,11 +264,6 @@ func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, db *gorm.DB)
 }
 
 // newLogger returns the process logger, writing JSON to stdout at level.
-// An unknown level falls back to info.
-func newLogger(level string) *slog.Logger {
-	var lvl slog.Level
-	if err := lvl.UnmarshalText([]byte(level)); err != nil {
-		lvl = slog.LevelInfo
-	}
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl}))
+func newLogger(level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }

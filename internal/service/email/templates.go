@@ -190,7 +190,7 @@ type dailyDigestData struct {
 
 // RenderDailyDigestEmail returns the HTML and plain-text bodies for the
 // daily reading digest email. baseURL is the server's public origin, scheme
-// included, as returned by [model.Config.BaseURL].
+// included, as returned by [config.Config.BaseURL].
 func RenderDailyDigestEmail(user model.User, readings []model.Reading, baseURL string) (html, text string) {
 	data := dailyDigestData{
 		UserName:     user.Name,
