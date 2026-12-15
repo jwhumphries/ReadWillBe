@@ -5,6 +5,7 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -21,6 +22,9 @@ const (
 	NotificationCheckInterval = 1 * time.Minute
 
 	emailReadingsRenderLimit = 10
+
+	// sendTimeout bounds one push delivery, matching the email sender.
+	sendTimeout = 30 * time.Second
 )
 
 // RunNotificationWorker runs the notification loop until ctx is done. It
@@ -70,7 +74,7 @@ func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 			logrus.Info("Notification worker stopped")
 			return
 		case now := <-ticker.C:
-			processNotifications(cfg, db, emailService, pushEnabled, now)
+			processNotifications(ctx, cfg, db, emailService, pushEnabled, now)
 		}
 	}
 }
@@ -78,7 +82,7 @@ func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 // processNotifications sends the push and email notifications scheduled for the
 // minute containing now. Push and email each have their own time, so a user is
 // considered for a channel only when that channel's time matches.
-func processNotifications(cfg model.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
+func processNotifications(ctx context.Context, cfg model.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
 	currentTime := now.In(time.Local).Format("15:04")
 
 	var users []model.User
@@ -95,6 +99,10 @@ func processNotifications(cfg model.Config, db *gorm.DB, emailService email.Serv
 	logrus.Debugf("Notification check at %s: %d user(s) scheduled", currentTime, len(users))
 
 	for _, user := range users {
+		if ctx.Err() != nil {
+			return
+		}
+
 		sendPush := pushEnabled && user.NotificationsEnabled && user.NotificationTime == currentTime
 		sendEmail := emailService != nil && user.EmailNotificationsEnabled && user.EmailNotificationTime == currentTime
 
@@ -131,7 +139,7 @@ func processNotifications(cfg model.Config, db *gorm.DB, emailService email.Serv
 
 		if sendPush {
 			if len(user.PushSubscriptions) > 0 {
-				SendPushNotification(cfg, db, user)
+				SendPushNotification(ctx, cfg, db, user)
 			} else {
 				logrus.Debugf("Skipping push for user %d: no browser subscriptions", user.ID)
 			}
@@ -150,7 +158,7 @@ func processNotifications(cfg model.Config, db *gorm.DB, emailService email.Serv
 // SendPushNotification dispatches the daily-reading push payload to every
 // stored subscription for user, deleting any subscriptions the push gateway
 // reports as gone.
-func SendPushNotification(cfg model.Config, db *gorm.DB, user model.User) {
+func SendPushNotification(ctx context.Context, cfg model.Config, db *gorm.DB, user model.User) {
 	baseURL := cfg.BaseURL()
 	payload := map[string]interface{}{
 		"title": "ReadWillBe",
@@ -169,11 +177,14 @@ func SendPushNotification(cfg model.Config, db *gorm.DB, user model.User) {
 	}
 
 	for _, subscription := range user.PushSubscriptions {
-		sendToSubscription(cfg, db, payloadBytes, subscription)
+		if ctx.Err() != nil {
+			return
+		}
+		sendToSubscription(ctx, cfg, db, payloadBytes, subscription)
 	}
 }
 
-func sendToSubscription(cfg model.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
+func sendToSubscription(ctx context.Context, cfg model.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
 	sub := &webpush.Subscription{
 		Endpoint: subscription.Endpoint,
 		Keys: webpush.Keys{
@@ -182,7 +193,8 @@ func sendToSubscription(cfg model.Config, db *gorm.DB, payload []byte, subscript
 		},
 	}
 
-	resp, err := webpush.SendNotification(payload, sub, &webpush.Options{
+	resp, err := webpush.SendNotificationWithContext(ctx, payload, sub, &webpush.Options{
+		HTTPClient:      &http.Client{Timeout: sendTimeout},
 		Subscriber:      "mailto:noreply@readwillbe.app",
 		VAPIDPublicKey:  cfg.VAPIDPublicKey,
 		VAPIDPrivateKey: cfg.VAPIDPrivateKey,

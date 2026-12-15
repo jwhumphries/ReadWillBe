@@ -1,15 +1,18 @@
 package push
 
 import (
+	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/stretchr/testify/assert"
@@ -46,6 +49,11 @@ func (tr *bodyTrackingTransport) RoundTrip(req *http.Request) (*http.Response, e
 
 func newSubscription(t *testing.T, userID uint, host string) model.PushSubscription {
 	t.Helper()
+	return newSubscriptionAt(t, userID, fmt.Sprintf("https://%s/push", host))
+}
+
+func newSubscriptionAt(t *testing.T, userID uint, endpoint string) model.PushSubscription {
+	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	auth := make([]byte, 16)
@@ -53,7 +61,7 @@ func newSubscription(t *testing.T, userID uint, host string) model.PushSubscript
 	require.NoError(t, err)
 	return model.PushSubscription{
 		UserID:   userID,
-		Endpoint: fmt.Sprintf("https://%s/push", host),
+		Endpoint: endpoint,
 		P256DH:   base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()),
 		Auth:     base64.RawURLEncoding.EncodeToString(auth),
 	}
@@ -82,7 +90,7 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	require.NoError(t, err)
 	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
-	SendPushNotification(cfg, db, user)
+	SendPushNotification(t.Context(), cfg, db, user)
 
 	assert.Equal(t, []int32{0, 0, 0}, transport.openAtSend, "a response body was still open when the next request was sent")
 	assert.Zero(t, transport.open.Load())
@@ -90,4 +98,50 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	var endpoints []string
 	require.NoError(t, db.Model(&model.PushSubscription{}).Order("endpoint").Pluck("endpoint", &endpoints).Error)
 	assert.Equal(t, []string{"https://ok.example/push", "https://other.example/push"}, endpoints, "the 410 subscription is deleted")
+}
+
+func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
+	received := make(chan struct{}, 1)
+	release := make(chan struct{})
+	gateway := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		received <- struct{}{}
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(gateway.Close)
+	t.Cleanup(func() { close(release) })
+
+	db := setupTestDB(t)
+	user := &model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
+	createUserWithReadingDueToday(t, db, user)
+	sub := newSubscriptionAt(t, user.ID, gateway.URL+"/push")
+	require.NoError(t, db.Create(&sub).Error)
+
+	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
+
+	now := atClock(t, "07:00")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		processNotifications(ctx, cfg, db, nil, true, now)
+		close(done)
+	}()
+
+	select {
+	case <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("push gateway never received the request")
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("notification pass did not return after its context was cancelled")
+	}
 }
