@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io/fs"
@@ -13,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/spf13/afero"
@@ -23,27 +21,15 @@ import (
 	"readwillbe/internal/auth"
 	"readwillbe/internal/cache"
 	"readwillbe/internal/config"
+	"readwillbe/internal/handlers"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/repository"
 	"readwillbe/internal/service/push"
 	"readwillbe/static"
-
-	sqlite "github.com/ncruces/go-sqlite3/gormlite"
-	"gorm.io/gorm"
 )
 
 // csrfLookup is where the CSRF middleware finds the submitted token.
 const csrfLookup = "form:_csrf,header:X-CSRF-Token"
-
-// render writes into a buffer first, so a render error becomes a clean 500
-// through the error handler instead of a truncated page.
-func render(ctx *echo.Context, status int, t templ.Component) error {
-	var buf bytes.Buffer
-	if err := t.Render(ctx.Request().Context(), &buf); err != nil {
-		return fmt.Errorf("render: %w", err)
-	}
-	return ctx.HTMLBlob(status, buf.Bytes())
-}
 
 func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	cfg, err := config.Load(appFS, cfgFile, cmd.Flags())
@@ -60,8 +46,54 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		time.Local = loc
 	}
 
+	repo, err := repository.Open(cfg.DBPath, logger)
+	if err != nil {
+		return fmt.Errorf("opening database: %w", err)
+	}
+	defer func() {
+		if err := repo.Close(); err != nil {
+			logger.Warn("closing database", "error", err)
+		}
+	}()
+
+	if cfg.SeedDB {
+		if err := seedDatabase(cmd.Context(), logger, repo, appFS); err != nil {
+			return fmt.Errorf("seeding database: %w", err)
+		}
+	}
+
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	var jobs sync.WaitGroup
+	defer func() {
+		stop()
+		jobs.Wait()
+	}()
+
+	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, repo) })
+
+	jobs.Go(func() { purgeExpiredSessions(ctx, logger, repo) })
+
+	userCache := cache.NewUserCache(5 * time.Minute)
+	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
+
+	api := &handlers.API{
+		Logger:    logger,
+		Config:    cfg,
+		Repo:      repo,
+		FS:        appFS,
+		UserCache: userCache,
+		Hasher:    auth.NewDefaultHasher(),
+		Jobs:      handlers.NewJobs(ctx, &jobs),
+	}
+
+	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, newServer(api))
+}
+
+// newServer builds Echo with its middleware and the one route table.
+func newServer(api *handlers.API) *echo.Echo {
+	cfg := api.Config
 	e := echo.New()
-	e.Logger = logger
+	e.Logger = api.Logger
 
 	if m := staticCacheMiddleware(); m != nil {
 		e.Use(m)
@@ -76,7 +108,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		return c.Blob(http.StatusOK, "application/javascript", data)
 	})
 
-	e.HTTPErrorHandler = errorHandler(logger)
+	e.HTTPErrorHandler = api.ErrorHandler
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.BodyLimit(11 * 1024 * 1024)) // 11MB
@@ -123,51 +155,14 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 			return c.Request().URL.Path == "/healthz"
 		},
 		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
-			logger.InfoContext(c.Request().Context(), "request", "method", v.Method, "uri", v.URI, "status", v.Status)
+			api.Logger.InfoContext(c.Request().Context(), "request", "method", v.Method, "uri", v.URI, "status", v.Status)
 			return nil
 		},
 	}))
 
-	db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
-	if err != nil {
-		return fmt.Errorf("opening database: %w", err)
-	}
+	e.Use(mw.UserMiddleware(api.Repo, api.UserCache, cfg))
 
-	sqlDB, err := db.DB()
-	if err != nil {
-		return fmt.Errorf("getting underlying sql.DB: %w", err)
-	}
-
-	sqlDB.SetMaxIdleConns(1)
-	sqlDB.SetMaxOpenConns(1)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-
-	if err := migrateDB(db); err != nil {
-		return fmt.Errorf("migrating database: %w", err)
-	}
-
-	if cfg.SeedDB {
-		if err := seedDatabase(logger, db, appFS); err != nil {
-			return fmt.Errorf("seeding database: %w", err)
-		}
-	}
-
-	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-	var jobs sync.WaitGroup
-	defer func() {
-		stop()
-		jobs.Wait()
-	}()
-
-	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, db) })
-
-	jobs.Go(func() { purgeExpiredSessions(ctx, logger, db) })
-
-	userCache := cache.NewUserCache(5 * time.Minute)
-	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
-	e.Use(mw.UserMiddleware(db, userCache, cfg))
-
-	e.GET("/", dashboardHandler(cfg, db))
+	e.GET("/", api.DashboardHandler)
 	e.GET("/healthz", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
@@ -175,65 +170,64 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	authRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(5))))
 	generalRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(30))))
 
-	e.GET("/auth/sign-in", signIn(cfg))
-	hasher := auth.NewDefaultHasher()
-	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
+	e.GET("/auth/sign-in", api.SignIn)
+	e.POST("/auth/sign-in", api.SignInWithEmailAndPassword, authRateLimiter)
 	if cfg.AllowSignup {
-		e.GET("/auth/sign-up", signUp(cfg))
-		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
+		e.GET("/auth/sign-up", api.SignUp)
+		e.POST("/auth/sign-up", api.SignUpWithEmailAndPassword, authRateLimiter)
 	}
-	e.POST("/auth/sign-out", signOut(db, cfg), generalRateLimiter)
+	e.POST("/auth/sign-out", api.SignOut, generalRateLimiter)
 
-	e.GET("/dashboard", dashboardHandler(cfg, db))
-	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
-	e.GET("/history", historyHandler(cfg, db))
-	e.GET("/plans", plansListHandler(cfg, db))
-	e.GET("/plans/create", createPlanForm(cfg, db))
-	e.POST("/plans/create", createPlan(appFS, db), generalRateLimiter)
-	e.GET("/plans/create-manual", manualPlanForm(cfg, db))
-	e.POST("/plans/create-manual", createManualPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/draft/title", updateDraftTitle(db), generalRateLimiter)
-	e.POST("/plans/draft/reading", addDraftReading(db), generalRateLimiter)
-	e.GET("/plans/draft/reading/:id", getDraftReading(db))
-	e.GET("/plans/draft/reading/:id/edit", getDraftReadingEdit(db))
-	e.PUT("/plans/draft/reading/:id", updateDraftReading(db), generalRateLimiter)
-	e.DELETE("/plans/draft/reading/:id", deleteDraftReading(db), generalRateLimiter)
-	e.DELETE("/plans/draft", deleteDraft(db), generalRateLimiter)
-	e.GET("/plans/:id/edit", editPlanForm(cfg, db))
-	e.POST("/plans/:id/edit", editPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/:id/rename", renamePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id", deletePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id/readings/:reading_id", deleteReading(db), generalRateLimiter)
-	e.GET("/account", accountHandler(cfg, db))
-	e.POST("/account/settings", updateSettings(db, userCache), generalRateLimiter)
-	e.POST("/account/test-email", sendTestEmailHandler(cfg), generalRateLimiter)
+	e.GET("/dashboard", api.DashboardHandler)
+	e.GET("/partials/dashboard-stats", api.DashboardStatsPartial)
+	e.GET("/history", api.HistoryHandler)
+	e.GET("/plans", api.PlansListHandler)
+	e.GET("/plans/create", api.CreatePlanForm)
+	e.POST("/plans/create", api.CreatePlan, generalRateLimiter)
+	e.GET("/plans/create-manual", api.ManualPlanForm)
+	e.POST("/plans/create-manual", api.CreateManualPlan, generalRateLimiter)
+	e.POST("/plans/draft/title", api.UpdateDraftTitle, generalRateLimiter)
+	e.POST("/plans/draft/reading", api.AddDraftReading, generalRateLimiter)
+	e.GET("/plans/draft/reading/:id", api.GetDraftReading)
+	e.GET("/plans/draft/reading/:id/edit", api.GetDraftReadingEdit)
+	e.PUT("/plans/draft/reading/:id", api.UpdateDraftReading, generalRateLimiter)
+	e.DELETE("/plans/draft/reading/:id", api.DeleteDraftReading, generalRateLimiter)
+	e.DELETE("/plans/draft", api.DeleteDraft, generalRateLimiter)
+	e.GET("/plans/:id/edit", api.EditPlanForm)
+	e.POST("/plans/:id/edit", api.EditPlan, generalRateLimiter)
+	e.POST("/plans/:id/rename", api.RenamePlan, generalRateLimiter)
+	e.DELETE("/plans/:id", api.DeletePlan, generalRateLimiter)
+	e.DELETE("/plans/:id/readings/:reading_id", api.DeleteReading, generalRateLimiter)
+	e.GET("/account", api.AccountHandler)
+	e.POST("/account/settings", api.UpdateSettings, generalRateLimiter)
+	e.POST("/account/test-email", api.SendTestEmailHandler, generalRateLimiter)
 
-	e.GET("/notifications/count", notificationCount(db))
-	e.GET("/notifications/dropdown", notificationDropdown(db))
+	e.GET("/notifications/count", api.NotificationCount)
+	e.GET("/notifications/dropdown", api.NotificationDropdown)
 
 	// JSON API endpoints for React components
-	e.GET("/api/notifications/count", apiNotificationCount(db))
-	e.GET("/api/notifications/readings", apiNotificationReadings(db))
-	e.GET("/api/plans/:id/status", apiPlanStatus(db))
-	e.PUT("/plans/draft", apiSaveDraft(db), generalRateLimiter)
+	e.GET("/api/notifications/count", api.APINotificationCount)
+	e.GET("/api/notifications/readings", api.APINotificationReadings)
+	e.GET("/api/plans/:id/status", api.APIPlanStatus)
+	e.PUT("/plans/draft", api.APISaveDraft, generalRateLimiter)
 
-	e.POST("/push/subscribe", saveSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe", removeSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe-all", removeAllSubscriptions(db), generalRateLimiter)
+	e.POST("/push/subscribe", api.SaveSubscription, generalRateLimiter)
+	e.POST("/push/unsubscribe", api.RemoveSubscription, generalRateLimiter)
+	e.POST("/push/unsubscribe-all", api.RemoveAllSubscriptions, generalRateLimiter)
 
-	e.POST("/reading/:id/complete", completeReading(db), generalRateLimiter)
-	e.POST("/reading/:id/uncomplete", uncompleteReading(db), generalRateLimiter)
-	e.POST("/reading/:id/update", updateReading(db), generalRateLimiter)
+	e.POST("/reading/:id/complete", api.CompleteReading, generalRateLimiter)
+	e.POST("/reading/:id/uncomplete", api.UncompleteReading, generalRateLimiter)
+	e.POST("/reading/:id/update", api.UpdateReading, generalRateLimiter)
 
-	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, e)
+	return e
 }
 
 // purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.
-func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, db *gorm.DB) {
+func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, repo *repository.Repo) {
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
-		if err := repository.PurgeExpiredSessions(db.WithContext(ctx)); err != nil && ctx.Err() == nil {
+		if err := repo.PurgeExpiredSessions(ctx); err != nil && ctx.Err() == nil {
 			logger.Warn("purging expired sessions", "error", err)
 		}
 		select {

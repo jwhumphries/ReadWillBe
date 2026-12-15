@@ -2,18 +2,19 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 
-	sqlite "github.com/ncruces/go-sqlite3/gormlite"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/config"
+	"readwillbe/internal/handlers"
 	"readwillbe/internal/repository"
 )
 
@@ -33,14 +34,13 @@ and signs that user out everywhere. For example:
 			if err != nil {
 				return err
 			}
-			db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
+			logger := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: cfg.Level()}))
+			repo, err := repository.Open(cfg.DBPath, logger)
 			if err != nil {
 				return fmt.Errorf("opening database: %w", err)
 			}
-			if err := migrateDB(db); err != nil {
-				return fmt.Errorf("migrating database: %w", err)
-			}
-			if err := setPassword(db, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
+			defer func() { _ = repo.Close() }()
+			if err := setPassword(cmd.Context(), repo, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Password updated for %s\n", args[0])
@@ -58,19 +58,19 @@ and signs that user out everywhere. For example:
 
 // setPassword replaces the password of the user with email by the first line
 // of in, and deletes that user's sessions.
-func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) error {
+func setPassword(ctx context.Context, repo *repository.Repo, hasher *auth.Hasher, email string, in io.Reader) error {
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("reading password from stdin: %w", err)
 	}
 	password := strings.TrimRight(line, "\r\n")
-	if len(password) < MinPasswordLength || len(password) > MaxPasswordLength {
-		return fmt.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)
+	if len(password) < handlers.MinPasswordLength || len(password) > handlers.MaxPasswordLength {
+		return fmt.Errorf("password must be between %d and %d characters", handlers.MinPasswordLength, handlers.MaxPasswordLength)
 	}
 
-	user, err := repository.GetUserByEmail(db, email)
+	user, err := repo.UserByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return fmt.Errorf("no user with email %s", email)
 		}
 		return fmt.Errorf("finding user: %w", err)
@@ -81,13 +81,8 @@ func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) e
 		return err
 	}
 
-	return db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&user).Update("password", hash).Error; err != nil {
-			return fmt.Errorf("updating password: %w", err)
-		}
-		if err := repository.DeleteUserSessions(tx, user.ID); err != nil {
-			return fmt.Errorf("deleting sessions: %w", err)
-		}
-		return nil
-	})
+	if err := repo.ResetPassword(ctx, user.ID, hash); err != nil {
+		return fmt.Errorf("resetting password: %w", err)
+	}
+	return nil
 }

@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"context"
@@ -13,6 +13,8 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	mw "readwillbe/internal/middleware"
 )
 
 var errBoom = errors.New("disk on fire")
@@ -67,7 +69,7 @@ func newErrorTestServer(t *testing.T) (*echo.Echo, *logRecorder) {
 	t.Helper()
 	logger, hook := newLogRecorder()
 	e := echo.New()
-	e.HTTPErrorHandler = errorHandler(logger)
+	e.HTTPErrorHandler = (&API{Logger: logger}).ErrorHandler
 	fail := func(_ *echo.Context) error { return errBoom }
 	bad := func(_ *echo.Context) error { return echo.NewHTTPError(http.StatusBadRequest, "title is required") }
 	e.GET("/fail", fail)
@@ -108,7 +110,7 @@ func TestErrorHandlerLogsUnknownErrorWithCause(t *testing.T) {
 func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
 	logger, hook := newLogRecorder()
 	e := echo.New()
-	e.HTTPErrorHandler = errorHandler(logger)
+	e.HTTPErrorHandler = (&API{Logger: logger}).ErrorHandler
 	e.POST("/x", func(_ *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update plan").Wrap(errBoom)
 	})
@@ -183,22 +185,20 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 }
 
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "stats@example.com", "password123")
-	sqlDB, err := db.DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "stats@example.com", "password123")
+	require.NoError(t, repo.Close())
 
 	logger, hook := newLogRecorder()
 	e := echo.New()
-	e.HTTPErrorHandler = errorHandler(logger)
+	e.HTTPErrorHandler = (&API{Logger: logger}).ErrorHandler
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			c.Set(UserKey, *user)
+			c.Set(mw.UserKey, *user)
 			return next(c)
 		}
 	})
-	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
+	e.GET("/partials/dashboard-stats", (&API{Repo: repo}).DashboardStatsPartial)
 
 	rec := serveWithHeaders(e, http.MethodGet, "/partials/dashboard-stats", map[string]string{"HX-Request": "true"})
 
