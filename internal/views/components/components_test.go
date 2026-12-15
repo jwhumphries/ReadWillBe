@@ -1,6 +1,8 @@
 package components
 
 import (
+	"context"
+	"io"
 	"strings"
 	"testing"
 
@@ -47,5 +49,34 @@ func TestAlert(t *testing.T) {
 
 			mustContain(t, html, tt.class, tt.icon, "<span>&lt;hi&gt;</span>", `role="alert"`)
 		})
+	}
+}
+
+func TestConfirmModal(t *testing.T) {
+	icon := templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		_, err := io.WriteString(w, "<svg></svg>")
+		return err
+	})
+	html := render(t, ConfirmModal(ConfirmModalProps{
+		ID:           "delete-1",
+		TriggerLabel: "Delete",
+		TriggerClass: "btn-error",
+		TriggerIcon:  icon,
+		Title:        "Delete Plan",
+		Message:      "Sure?",
+		ConfirmLabel: "Delete",
+		ConfirmAttrs: templ.Attributes{"hx-delete": "/plans/1", "hx-target": "body"},
+	}))
+
+	mustContain(t, html,
+		`<button type="button" class="btn btn-sm gap-2 btn-error" data-dialog-open="delete-1"><svg></svg>`,
+		`<dialog id="delete-1" class="modal" aria-labelledby="delete-1-title">`,
+		`<h3 id="delete-1-title" class="font-bold text-lg">Delete Plan</h3>`,
+		`<p class="py-4">Sure?</p>`,
+		`<form method="dialog"><button type="submit" class="btn">Cancel</button></form>`,
+		`hx-delete="/plans/1"`, `hx-target="body"`,
+	)
+	if strings.Contains(render(t, ConfirmModal(ConfirmModalProps{ID: "x"})), `class="py-4"`) {
+		t.Fatal("an empty message rendered a paragraph")
 	}
 }

@@ -2,6 +2,8 @@
 // only templ and the standard library.
 package components
 
+import "github.com/a-h/templ"
+
 // Level is the severity of an alert.
 type Level string
 
@@ -18,4 +20,17 @@ type AlertProps struct {
 	Level   Level
 	Message string
 	Class   string
+}
+
+// ConfirmModalProps configures ConfirmModal. ConfirmAttrs go on the confirm
+// button, typically hx-delete and hx-target.
+type ConfirmModalProps struct {
+	ID           string
+	TriggerLabel string
+	TriggerClass string
+	TriggerIcon  templ.Component
+	Title        string
+	Message      string
+	ConfirmLabel string
+	ConfirmAttrs templ.Attributes
 }

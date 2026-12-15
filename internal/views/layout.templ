@@ -101,22 +101,6 @@ templ Layout(cfg Page, user *model.User, title string) {
 					{ children... }
 				</main>
 			}
-			@modalTriggerScript()
 		</body>
 	</html>
-}
-
-script modalTriggerScript() {
-	document.body.addEventListener("click", function (evt) {
-		const trigger = evt.target.closest(".modal-trigger");
-		if (trigger) {
-			const modalId = trigger.getAttribute("data-modal-id");
-			if (modalId) {
-				const modal = document.getElementById(modalId);
-				if (modal) {
-					modal.showModal();
-				}
-			}
-		}
-	});
 }
