@@ -39,3 +39,18 @@ func TestVersionCommand(t *testing.T) {
 		t.Fatalf("output = %q, want ReadWillBe <version>", out.String())
 	}
 }
+
+func TestRootLeavesErrorReportingToMain(t *testing.T) {
+	cmd := newRootCmd(afero.NewMemMapFs())
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--log-level", "bogus"})
+
+	if err := cmd.Execute(); err == nil {
+		t.Fatal("Execute with an invalid log level returned nil, want error")
+	}
+	if out.Len() != 0 {
+		t.Errorf("cobra printed %q, want nothing (main prints the error once)", out.String())
+	}
+}

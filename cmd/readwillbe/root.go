@@ -15,6 +15,8 @@ func newRootCmd(fsys afero.Fs) *cobra.Command {
 		Long: `ReadWillBe is a GOTH stack application that helps users track
 progress through daily reading plans with support for CSV uploads
 and manual plan creation.`,
+		SilenceUsage:  true,
+		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runServer(cmd, fsys, cfgFile)
 		},
