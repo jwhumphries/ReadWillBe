@@ -121,6 +121,11 @@ func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 	getOrHead := []string{http.MethodGet, http.MethodHead}
 	e.Match(getOrHead, static.Base+"assets/*", echo.WrapHandler(assets))
 	e.Match(getOrHead, "/serviceWorker.js", echo.WrapHandler(static.ServiceWorkerHandler()))
+	icons, err := static.IconHandler()
+	if err != nil {
+		return nil, fmt.Errorf("notification icons: %w", err)
+	}
+	e.Match(getOrHead, static.IconsPath+"*", echo.WrapHandler(icons))
 
 	e.HTTPErrorHandler = api.ErrorHandler
 
@@ -197,13 +202,6 @@ func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 	e.POST("/plans/create", api.CreatePlan, generalRateLimiter)
 	e.GET("/plans/create-manual", api.ManualPlanForm)
 	e.POST("/plans/create-manual", api.CreateManualPlan, generalRateLimiter)
-	e.POST("/plans/draft/title", api.UpdateDraftTitle, generalRateLimiter)
-	e.POST("/plans/draft/reading", api.AddDraftReading, generalRateLimiter)
-	e.GET("/plans/draft/reading/:id", api.GetDraftReading)
-	e.GET("/plans/draft/reading/:id/edit", api.GetDraftReadingEdit)
-	e.PUT("/plans/draft/reading/:id", api.UpdateDraftReading, generalRateLimiter)
-	e.DELETE("/plans/draft/reading/:id", api.DeleteDraftReading, generalRateLimiter)
-	e.DELETE("/plans/draft", api.DeleteDraft, generalRateLimiter)
 	e.GET("/plans/:id/edit", api.EditPlanForm)
 	e.POST("/plans/:id/edit", api.EditPlan, generalRateLimiter)
 	e.POST("/plans/:id/rename", api.RenamePlan, generalRateLimiter)

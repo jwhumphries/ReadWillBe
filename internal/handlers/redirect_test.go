@@ -31,7 +31,6 @@ func mutationRouter(t *testing.T, repo *repository.Repo, user *model.User) (*ech
 	e.Pre(mw.MethodOverride())
 	e.Use(mw.UserMiddleware(repo, cache.NewUserCache(time.Minute), config.Config{}))
 	e.GET("/plans", func(c *echo.Context) error { return c.String(http.StatusOK, "plans") })
-	e.DELETE("/plans/draft", (&API{Repo: repo}).DeleteDraft)
 	e.DELETE("/plans/:id", (&API{Repo: repo}).DeletePlan)
 	return e, &http.Cookie{Name: mw.SessionCookieName, Value: token}
 }
@@ -71,17 +70,6 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			target: func(p *model.Plan) string { return fmt.Sprintf("/plans/%d", p.ID) },
 			form:   url.Values{"_method": {"DELETE"}},
 		},
-		{
-			name:   "draft cancel via htmx",
-			method: http.MethodDelete,
-			target: func(*model.Plan) string { return "/plans/draft" },
-			htmx:   true,
-		},
-		{
-			name:   "draft cancel plain",
-			method: http.MethodDelete,
-			target: func(*model.Plan) string { return "/plans/draft" },
-		},
 	}
 
 	for _, tt := range tests {
@@ -90,13 +78,6 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			user := createTestUser(t, repo, "test@example.com", "password123")
 			plan := createTestPlan(t, repo, user, "Plan")
 			e, cookie := mutationRouter(t, repo, user)
-			sess, err := repo.SessionByToken(t.Context(), cookie.Value)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := repo.SaveSessionDraft(t.Context(), sess.ID, `{"title":"Draft"}`); err != nil {
-				t.Fatal(err)
-			}
 
 			rec := serve(e, cookie, tt.method, tt.target(plan), tt.form, tt.htmx)
 
@@ -122,16 +103,6 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			// HX-Location, and browsers switch to GET after a 303.
 			follow := serve(e, cookie, http.MethodGet, "/plans", nil, tt.htmx)
 			assertStatus(t, follow, http.StatusOK)
-
-			if tt.target(plan) == "/plans/draft" {
-				draft, err := repo.SessionDraft(t.Context(), sess.ID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if draft != "" {
-					t.Errorf("draft = %q, want empty", draft)
-				}
-			}
 		})
 	}
 }

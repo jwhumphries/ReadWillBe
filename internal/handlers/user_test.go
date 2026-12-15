@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jwhumphries/readwillbe/internal/config"
 
@@ -133,7 +134,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 func TestSignInWithEmailAndPassword(t *testing.T) {
 	repo := setupTestRepo(t)
 	cfg := config.Config{}
-	createTestUser(t, repo, "login@example.com", "correctpassword123")
+	user := createTestUser(t, repo, "login@example.com", "correctpassword123")
 
 	t.Run("successful login", func(t *testing.T) {
 		e := echo.New()
@@ -146,10 +147,37 @@ func TestSignInWithEmailAndPassword(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		handler := (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		handler := (&API{Repo: repo, Config: config.Config{SecureCookies: true}, Hasher: newTestHasher()}).SignInWithEmailAndPassword
+		start := time.Now()
 		err := handler(c)
 		if err != nil {
 			t.Fatal(err)
+		}
+
+		assertStatus(t, rec, http.StatusFound)
+		if got := rec.Header().Get(echo.HeaderLocation); got != "/" {
+			t.Errorf("Location = %q, want %q", got, "/")
+		}
+
+		cookie := sessionCookie(rec)
+		if cookie == nil {
+			t.Fatal("no session cookie set")
+		}
+		const thirtyDays = 30 * 24 * time.Hour
+		if cookie.Value == "" || cookie.Path != "/" || !cookie.HttpOnly || !cookie.Secure ||
+			cookie.SameSite != http.SameSiteLaxMode || cookie.MaxAge != int(thirtyDays.Seconds()) {
+			t.Errorf("session cookie = %+v, want a value, Path /, HttpOnly, Secure, SameSite Lax, MaxAge %d", cookie, int(thirtyDays.Seconds()))
+		}
+
+		sess, err := repo.SessionByToken(t.Context(), cookie.Value)
+		if err != nil {
+			t.Fatalf("no session row for the cookie token: %v", err)
+		}
+		if sess.UserID != user.ID {
+			t.Errorf("session UserID = %d, want %d", sess.UserID, user.ID)
+		}
+		if lo, hi := start.Add(thirtyDays), time.Now().Add(thirtyDays); sess.ExpiresAt.Before(lo.Add(-time.Second)) || sess.ExpiresAt.After(hi.Add(time.Second)) {
+			t.Errorf("session ExpiresAt = %v, want 30 days from now (%v)", sess.ExpiresAt, lo)
 		}
 	})
 
