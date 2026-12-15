@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
@@ -132,4 +133,65 @@ func TestNewServer_ServesBuiltAssetsAndServiceWorker(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code, path)
 		assert.Equal(t, want, rec.Header().Get("Cache-Control"), path)
 	}
+}
+
+func TestNewServer_CSRFUsesSecFetchSite(t *testing.T) {
+	signIn := "email=nobody%40example.com&password=wrong"
+	deletePlan := "_method=DELETE"
+	cases := []struct {
+		name         string
+		method, path string
+		body         string
+		secFetchSite string
+		want         int
+	}{
+		{"same-origin form post reaches the handler", http.MethodPost, "/auth/sign-in", signIn, "same-origin", http.StatusUnprocessableEntity},
+		{"cross-site form post is rejected", http.MethodPost, "/auth/sign-in", signIn, "cross-site", http.StatusForbidden},
+		{"same-site form post is rejected", http.MethodPost, "/auth/sign-in", signIn, "same-site", http.StatusForbidden},
+		{"cross-site method-override delete is rejected", http.MethodPost, "/plans/1", deletePlan, "cross-site", http.StatusForbidden},
+		{"post without the header and no token is rejected", http.MethodPost, "/auth/sign-in", signIn, "", http.StatusBadRequest},
+		{"cross-site get is allowed", http.MethodGet, "/auth/sign-in", "", "cross-site", http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestServer(t, newTestAPI(t, config.Config{}))
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			if tc.body != "" {
+				req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
+			}
+			if tc.secFetchSite != "" {
+				req.Header.Set("Sec-Fetch-Site", tc.secFetchSite)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			assert.Equal(t, tc.want, rec.Code)
+		})
+	}
+}
+
+func TestNewServer_CSRFFallbackCookieIsHTTPOnlyLax(t *testing.T) {
+	e := newTestServer(t, newTestAPI(t, config.Config{SecureCookies: true}))
+
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/auth/sign-in", nil))
+
+	cookies := rec.Result().Cookies()
+	if assert.Len(t, cookies, 1) {
+		assert.Equal(t, "_csrf", cookies[0].Name)
+		assert.True(t, cookies[0].HttpOnly)
+		assert.True(t, cookies[0].Secure)
+		assert.Equal(t, http.SameSiteLaxMode, cookies[0].SameSite)
+	}
+}
+
+func TestNewServer_SameOriginRequestsGetNoCSRFCookie(t *testing.T) {
+	e := newTestServer(t, newTestAPI(t, config.Config{}))
+
+	req := httptest.NewRequest(http.MethodGet, "/auth/sign-in", nil)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, rec.Result().Cookies())
 }

@@ -29,9 +29,6 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/static"
 )
 
-// csrfLookup is where the CSRF middleware finds the submitted token.
-const csrfLookup = "form:_csrf,header:X-CSRF-Token"
-
 func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	cfg, err := config.Load(appFS, cfgFile, cmd.Flags())
 	if err != nil {
@@ -150,19 +147,16 @@ func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 		e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: 5, MinLength: 1400}))
 	}
 
-	e.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
-		TokenLookup:    csrfLookup,
+	csrf, err := middleware.CSRFConfig{
 		CookiePath:     "/",
+		CookieSameSite: http.SameSiteLaxMode,
 		CookieSecure:   cfg.SecureCookies,
-		CookieHTTPOnly: false, // Must be false so JavaScript can read the token for AJAX requests
-		CookieSameSite: http.SameSiteStrictMode,
-		Skipper: func(c *echo.Context) bool {
-			return c.Path() == "/healthz"
-		},
-		ErrorHandler: func(_ *echo.Context, _ error) error {
-			return echo.NewHTTPError(http.StatusForbidden, "invalid csrf token")
-		},
-	}))
+		CookieHTTPOnly: true,
+	}.ToMiddleware()
+	if err != nil {
+		return nil, fmt.Errorf("csrf middleware: %w", err)
+	}
+	e.Use(csrf)
 
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		LogStatus: true,

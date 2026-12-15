@@ -24,15 +24,6 @@ describe('api client', () => {
     await expect(api.post('/reading/1/complete')).resolves.toBeUndefined();
   });
 
-  it('sends the CSRF token from the cookie', async () => {
-    document.cookie = '_csrf=a%2Bb';
-    vi.mocked(fetch).mockResolvedValue(jsonResponse({}));
-    await api.post('/reading/1/complete');
-
-    const [, init] = vi.mocked(fetch).mock.calls[0]!;
-    expect(new Headers(init?.headers).get('X-CSRF-Token')).toBe('a+b');
-  });
-
   it('throws ApiError with the server message, status and body', async () => {
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse({message: 'body is required', field: 'body'}, 400),

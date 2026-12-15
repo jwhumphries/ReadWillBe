@@ -10,17 +10,11 @@ export class ApiError extends Error {
   }
 }
 
-function getCsrfToken(): string {
-  const match = /(?:^|; )_csrf=([^;]*)/.exec(document.cookie);
-  return match?.[1] ? decodeURIComponent(match[1]) : '';
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  headers.set('X-CSRF-Token', getCsrfToken());
   const res = await fetch(path, {...init, headers});
   if (!res.ok) {
     let message = res.statusText;
