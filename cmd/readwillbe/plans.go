@@ -314,7 +314,7 @@ func deleteDraft() echo.HandlerFunc {
 		if err := clearDraftData(c); err != nil {
 			return c.NoContent(http.StatusInternalServerError)
 		}
-		return c.Redirect(http.StatusFound, "/plans")
+		return mutationRedirect(c, "/plans")
 	}
 }
 
@@ -586,7 +586,7 @@ func deletePlan(db *gorm.DB) echo.HandlerFunc {
 			return c.String(http.StatusInternalServerError, "Failed to delete plan")
 		}
 
-		return c.Redirect(http.StatusFound, "/plans")
+		return mutationRedirect(c, "/plans")
 	}
 }
 
