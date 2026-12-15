@@ -1,6 +1,7 @@
 const {spawn} = require('child_process');
 const fs = require('fs');
 const http = require('http');
+const path = require('path');
 
 // Run Tailwind CLI
 const tailwind = spawn('bun', ['run', 'dev'], {
@@ -28,7 +29,7 @@ const triggerReload = () => {
 };
 
 // Wait for file to exist before watching
-const cssPath = 'static/css/main.css';
+const cssPath = path.join(__dirname, '../static/css/main.css');
 const startWatching = () => {
   let debounceTimer;
   fs.watch(cssPath, (eventType, filename) => {

@@ -1,8 +1,7 @@
-import React, {useState} from 'react';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useState} from 'react';
 import {Check, AlertTriangle, Calendar, BookOpen} from 'lucide-react';
-import {getCsrfToken} from '../hooks/useCsrf';
-import {toast} from './Toaster';
+import {useCompleteReading} from '../api/readings';
+import {toast} from '../toast';
 
 interface Reading {
   id: number;
@@ -23,55 +22,41 @@ interface PlanGroup {
   hasOverdue: boolean;
 }
 
-interface DashboardReadingsProps {
+export interface DashboardReadingsProps {
   planGroups: PlanGroup[];
 }
 
-export const DashboardReadings: React.FC<DashboardReadingsProps> = ({
+export function DashboardReadings({
   planGroups: initialPlanGroups,
-}) => {
+}: DashboardReadingsProps) {
   const [planGroups, setPlanGroups] = useState(initialPlanGroups);
-  const queryClient = useQueryClient();
-
-  const mutation = useMutation({
-    mutationFn: async (readingId: number) => {
-      const response = await fetch(`/reading/${readingId}/complete`, {
-        method: 'POST',
-        headers: {
-          'X-CSRF-Token': getCsrfToken(),
-        },
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to complete reading');
-      }
-
-      return readingId;
-    },
-    onSuccess: (readingId: number) => {
-      // Remove the reading from its plan group
+  const mutation = useCompleteReading({
+    onSuccess: readingId => {
       setPlanGroups(prev =>
         prev
-          .map(group => ({
-            ...group,
-            readings: group.readings.filter(r => r.id !== readingId),
-            hasOverdue: group.readings
-              .filter(r => r.id !== readingId)
-              .some(r => r.isOverdue),
-          }))
+          .map(group => {
+            const readings = group.readings.filter(r => r.id !== readingId);
+            return {
+              ...group,
+              readings,
+              hasOverdue: readings.some(r => r.isOverdue),
+            };
+          })
           .filter(group => group.readings.length > 0),
       );
       toast.success('Reading completed!');
 
       // Trigger HTMX to refresh stats
       document.body.dispatchEvent(new Event('stats-updated'));
-
-      void queryClient.invalidateQueries({queryKey: ['notifications']});
     },
     onError: () => {
       toast.error('Failed to complete reading');
     },
   });
+
+  const complete = (readingId: number) => {
+    mutation.mutate(readingId);
+  };
 
   if (planGroups.length === 0) {
     return (
@@ -149,7 +134,7 @@ export const DashboardReadings: React.FC<DashboardReadingsProps> = ({
                           </div>
                           <button
                             type="button"
-                            onClick={() => mutation.mutate(reading.id)}
+                            onClick={() => complete(reading.id)}
                             disabled={isLoading}
                             className="btn btn-primary btn-sm gap-2"
                             aria-label={`Mark ${group.plan.title} reading as complete`}
@@ -175,4 +160,4 @@ export const DashboardReadings: React.FC<DashboardReadingsProps> = ({
       ))}
     </div>
   );
-};
+}

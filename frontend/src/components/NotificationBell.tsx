@@ -1,62 +1,26 @@
-import React, {useState, useRef, useEffect} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useState, useRef, useEffect} from 'react';
 import {Bell} from 'lucide-react';
-import {getCsrfToken} from '../hooks/useCsrf';
+import {
+  useNotificationCount,
+  useNotificationReadings,
+} from '../api/notifications';
 
-interface Reading {
-  id: number;
-  date: string;
-  content: string;
-  plan?: {
-    id: number;
-    title: string;
-  };
-}
-
-interface NotificationBellProps {
+export interface NotificationBellProps {
   initialCount?: number;
   pollInterval?: number;
 }
 
-export const NotificationBell: React.FC<NotificationBellProps> = ({
+export function NotificationBell({
   initialCount = 0,
   pollInterval = 60000,
-}) => {
+}: NotificationBellProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Fetch notification count with React Query
-  const {data: countData} = useQuery({
-    queryKey: ['notifications', 'count'],
-    queryFn: async () => {
-      const response = await fetch('/api/notifications/count', {
-        headers: {'X-CSRF-Token': getCsrfToken()},
-      });
-      if (!response.ok) throw new Error('Failed to fetch count');
-      return response.json() as Promise<{count: number}>;
-    },
-    initialData: {count: initialCount},
-    refetchInterval: pollInterval,
-  });
+  const {data: countData} = useNotificationCount(initialCount, pollInterval);
+  const {data: readingsData, isLoading, refetch} = useNotificationReadings();
 
-  // Fetch readings when dropdown is opened
-  const {
-    data: readingsData,
-    isLoading,
-    refetch,
-  } = useQuery({
-    queryKey: ['notifications', 'readings'],
-    queryFn: async () => {
-      const response = await fetch('/api/notifications/readings', {
-        headers: {'X-CSRF-Token': getCsrfToken()},
-      });
-      if (!response.ok) throw new Error('Failed to fetch readings');
-      return response.json() as Promise<{readings: Reading[]}>;
-    },
-    enabled: false, // Only fetch on demand
-  });
-
-  const count = countData?.count ?? 0;
+  const count = countData.count;
   const readings = readingsData?.readings ?? [];
 
   // Handle click outside to close dropdown
@@ -122,10 +86,12 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
             </div>
           ) : (
             <ul className="max-h-64 overflow-y-auto">
-              {readings.map((reading: Reading) => (
+              {readings.map(reading => (
                 <li key={reading.id}>
                   <a
-                    href={`/plans/${reading.plan?.id}`}
+                    href={
+                      reading.plan ? `/plans/${reading.plan.id}` : '/dashboard'
+                    }
                     className="flex flex-col items-start gap-1"
                   >
                     <span className="text-sm font-medium truncate w-full">
@@ -150,4 +116,4 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
       )}
     </div>
   );
-};
+}

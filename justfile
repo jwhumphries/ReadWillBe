@@ -37,7 +37,7 @@ dev: _build-dev
         -e TEMPL_EXPERIMENT=rawgo \
         -e READWILLBE_HOSTNAME=http://localhost:7331 \
         {{DEV_IMAGE}} \
-        sh -c "bun install && /develop.sh"
+        sh -c "bun install --cwd frontend && /develop.sh"
 
 # Run Go linter
 lint-go:
@@ -91,4 +91,4 @@ format-check:
 
 # Remove build artifacts and node_modules
 clean:
-    rm -rf ./tmp ./bin ./node_modules
+    rm -rf ./tmp ./bin ./frontend/node_modules

@@ -64,13 +64,13 @@ func main() {
 		{
 			Name:    "JS",
 			Command: "bun",
-			Args:    []string{"run", "watch:js"},
+			Args:    []string{"--cwd", "frontend", "run", "watch:js"},
 			Color:   ColorGreen,
 		},
 		{
 			Name:    "CSS",
 			Command: "bun",
-			Args:    []string{"run", "watch:css"},
+			Args:    []string{"--cwd", "frontend", "run", "watch:css"},
 			Color:   ColorPurple,
 		},
 	}

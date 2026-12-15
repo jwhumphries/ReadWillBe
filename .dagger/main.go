@@ -86,7 +86,7 @@ func (m *Readwillbe) Typecheck(ctx context.Context, source *dagger.Directory) (s
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "typecheck"}).
 		Stdout(ctx)
@@ -97,7 +97,7 @@ func (m *Readwillbe) PrettierCheck(ctx context.Context, source *dagger.Directory
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "format:check"}).
 		Stdout(ctx)
@@ -109,21 +109,33 @@ func (m *Readwillbe) PrettierFix(source *dagger.Directory) *dagger.Directory {
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "format"}).
 		Directory("/app")
 }
 
-// EslintCheck runs `eslint assets/js` via the lint:js script in the frontend container.
+// EslintCheck runs the frontend lint script in the frontend container.
 func (m *Readwillbe) EslintCheck(ctx context.Context, source *dagger.Directory) (string, error) {
 	return dag.Container().
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
-		WithExec([]string{"bun", "run", "lint:js"}).
+		WithExec([]string{"bun", "run", "lint"}).
+		Stdout(ctx)
+}
+
+// FrontendTest runs the frontend vitest suite in the frontend container.
+func (m *Readwillbe) FrontendTest(ctx context.Context, source *dagger.Directory) (string, error) {
+	return dag.Container().
+		From("ghcr.io/jwhumphries/frontend:latest").
+		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
+		WithDirectory("/app", source).
+		WithWorkdir("/app/frontend").
+		WithExec([]string{"bun", "install"}).
+		WithExec([]string{"bun", "run", "test"}).
 		Stdout(ctx)
 }
 
@@ -145,7 +157,7 @@ func (m *Readwillbe) testSource(ctx context.Context, source *dagger.Directory) (
 		Stdout(ctx)
 }
 
-// Check runs lint, typecheck, test, prettier-check, and eslint-check in
+// Check runs lint, typecheck, test, prettier-check, eslint-check and frontend-test in
 // parallel within a single Dagger session.
 //
 // This deviates from the style-guides ci/ pattern (which uses separate
@@ -175,6 +187,10 @@ func (m *Readwillbe) Check(ctx context.Context, source *dagger.Directory) (strin
 		_, err := m.EslintCheck(ctx, source)
 		return err
 	})
+	g.Go(func() error {
+		_, err := m.FrontendTest(ctx, source)
+		return err
+	})
 
 	if err := g.Wait(); err != nil {
 		return "", fmt.Errorf("check failed: %w", err)
@@ -188,7 +204,7 @@ func (m *Readwillbe) BuildAssets(source *dagger.Directory) *dagger.Directory {
 		From("ghcr.io/jwhumphries/frontend:latest").
 		WithMountedCache("/root/.bun/install/cache", dag.CacheVolume("bun-cache")).
 		WithDirectory("/app", source).
-		WithWorkdir("/app").
+		WithWorkdir("/app/frontend").
 		WithExec([]string{"bun", "install"}).
 		WithExec([]string{"bun", "run", "build"}).    // CSS
 		WithExec([]string{"bun", "run", "build:js"}). // React

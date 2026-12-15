@@ -1,7 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&display=swap');
 @import 'tailwindcss';
 @plugin "@tailwindcss/typography";
-@source "./views/*.templ";
+@source '../../internal/**/*.templ';
+@source '../../static/push-setup.js';
 
 /* ============================================================================
    FLUID TYPOGRAPHY TOKENS
