@@ -1,6 +1,8 @@
-import React, {useState, useRef, useEffect} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
+import type {KeyboardEvent} from 'react';
 import {Plus, X, Save} from 'lucide-react';
-import {DatePicker, DateType} from './DatePicker';
+import {DatePicker} from './DatePicker';
+import type {DateType} from './DatePicker';
 import {format, parse, getISOWeek, getYear} from 'date-fns';
 
 interface Reading {
@@ -10,8 +12,16 @@ interface Reading {
   content: string;
 }
 
-interface PlanEditorProps {
-  initialReadings?: Reading[];
+// Readings from a draft carry no dateType, and may carry an empty id.
+interface InitialReading {
+  id?: string;
+  date: string;
+  dateType?: DateType | '';
+  content: string;
+}
+
+export interface PlanEditorProps {
+  initialReadings?: InitialReading[];
   initialTitle?: string;
   buttonText?: string;
 }
@@ -41,10 +51,10 @@ function parseStoredDate(
     switch (dateType) {
       case 'week': {
         // Parse "2025-W03" format
-        const match = dateStr.match(/^(\d{4})-W(\d{2})$/);
+        const match = /^(\d{4})-W(\d{2})$/.exec(dateStr);
         if (match) {
-          const year = parseInt(match[1], 10);
-          const week = parseInt(match[2], 10);
+          const year = parseInt(match[1]!, 10);
+          const week = parseInt(match[2]!, 10);
           // Get first day of the ISO week
           const jan4 = new Date(year, 0, 4);
           const dayOfWeek = jan4.getDay() || 7;
@@ -90,26 +100,29 @@ function detectDateType(dateStr: string): DateType {
   return 'day';
 }
 
-export const PlanEditor: React.FC<PlanEditorProps> = ({
+export function PlanEditor({
   initialReadings = [],
   initialTitle = '',
   buttonText = 'Create Plan',
-}) => {
+}: PlanEditorProps) {
+  const titleId = useId();
   const [title, setTitle] = useState(initialTitle);
   const [readings, setReadings] = useState<Reading[]>(() => {
     if (initialReadings.length > 0) {
       return initialReadings.map(r => ({
         ...r,
-        id: r.id || crypto.randomUUID(),
-        // Detect dateType from date format if not provided
-        dateType: r.dateType || detectDateType(r.date),
+        id: r.id !== undefined && r.id !== '' ? r.id : crypto.randomUUID(),
+        dateType:
+          r.dateType === undefined || r.dateType === ''
+            ? detectDateType(r.date)
+            : r.dateType,
       }));
     }
     return [
       {
         id: crypto.randomUUID(),
         date: format(new Date(), 'yyyy-MM-dd'),
-        dateType: 'day' as DateType,
+        dateType: 'day',
         content: '',
       },
     ];
@@ -117,11 +130,11 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
 
   // Ref to track the last added reading ID for auto-focus
   const lastAddedIdRef = useRef<string | null>(null);
-  const inputRefs = useRef<{[key: string]: HTMLInputElement | null}>({});
+  const inputsRef = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
-    if (lastAddedIdRef.current && inputRefs.current[lastAddedIdRef.current]) {
-      inputRefs.current[lastAddedIdRef.current]?.focus();
+    if (lastAddedIdRef.current && inputsRef.current[lastAddedIdRef.current]) {
+      inputsRef.current[lastAddedIdRef.current]?.focus();
       lastAddedIdRef.current = null;
     }
   }, [readings]);
@@ -130,8 +143,8 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
     const newId = crypto.randomUUID();
     // Use the date and dateType of the last reading if available
     const lastReading = readings[readings.length - 1];
-    const lastDate = lastReading?.date || format(new Date(), 'yyyy-MM-dd');
-    const lastDateType = lastReading?.dateType || 'day';
+    const lastDate = lastReading?.date ?? format(new Date(), 'yyyy-MM-dd');
+    const lastDateType = lastReading?.dateType ?? 'day';
 
     setReadings([
       ...readings,
@@ -161,7 +174,7 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
     }
   };
 
-  const handleContentKeyDown = (e: React.KeyboardEvent) => {
+  const handleContentKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       addReading();
@@ -184,10 +197,11 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
       <div className="card-body">
         {/* Title input */}
         <div className="form-control w-full mb-6">
-          <label className="label">
+          <label className="label" htmlFor={titleId}>
             <span className="label-text font-bold">Plan Title</span>
           </label>
           <input
+            id={titleId}
             type="text"
             name="title"
             value={title}
@@ -227,7 +241,7 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
                   <td className="align-top">
                     <input
                       ref={el => {
-                        inputRefs.current[reading.id] = el;
+                        inputsRef.current[reading.id] = el;
                       }}
                       type="text"
                       value={reading.content}
@@ -302,4 +316,4 @@ export const PlanEditor: React.FC<PlanEditorProps> = ({
       </div>
     </div>
   );
-};
+}
