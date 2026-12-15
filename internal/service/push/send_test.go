@@ -10,15 +10,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/config"
 	"github.com/jwhumphries/readwillbe/internal/model"
@@ -58,10 +56,13 @@ func newSubscription(t *testing.T, userID uint, host string) model.PushSubscript
 func newSubscriptionAt(t *testing.T, userID uint, endpoint string) model.PushSubscription {
 	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
 	auth := make([]byte, 16)
-	_, err = rand.Read(auth)
-	require.NoError(t, err)
+	if _, err := rand.Read(auth); err != nil {
+		t.Fatalf("rand.Read: %v", err)
+	}
 	return model.PushSubscription{
 		UserID:   userID,
 		Endpoint: endpoint,
@@ -82,31 +83,47 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 
 	repo := setupTestRepo(t)
 	user := model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
-	require.NoError(t, repo.CreateUser(t.Context(), &user))
+	if err := repo.CreateUser(t.Context(), &user); err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
 	for _, host := range []string{"gone.example", "ok.example", "other.example"} {
 		sub := newSubscription(t, user.ID, host)
-		require.NoError(t, repo.SaveSubscription(t.Context(), &sub))
+		if err := repo.SaveSubscription(t.Context(), &sub); err != nil {
+			t.Fatalf("SaveSubscription(%s): %v", host, err)
+		}
 		user.PushSubscriptions = append(user.PushSubscriptions, sub)
 	}
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("GenerateVAPIDKeys: %v", err)
+	}
 	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
 	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, repo, user)
 
-	assert.Equal(t, []int32{0, 0, 0}, transport.openAtSend, "a response body was still open when the next request was sent")
-	assert.Zero(t, transport.open.Load())
+	if want := []int32{0, 0, 0}; !slices.Equal(transport.openAtSend, want) {
+		t.Errorf("a response body was still open when the next request was sent: open at send = %v, want %v", transport.openAtSend, want)
+	}
+	if open := transport.open.Load(); open != 0 {
+		t.Errorf("open bodies = %d, want 0", open)
+	}
 
 	users, err := repo.UsersToNotify(t.Context(), "07:00")
-	require.NoError(t, err)
-	require.Len(t, users, 1)
+	if err != nil {
+		t.Fatalf("UsersToNotify: %v", err)
+	}
+	if len(users) != 1 {
+		t.Fatalf("len(users) = %d, want 1", len(users))
+	}
 	var endpoints []string
 	for _, sub := range users[0].PushSubscriptions {
 		endpoints = append(endpoints, sub.Endpoint)
 	}
-	sort.Strings(endpoints)
-	assert.Equal(t, []string{"https://ok.example/push", "https://other.example/push"}, endpoints, "the 410 subscription is deleted")
+	slices.Sort(endpoints)
+	if want := []string{"https://ok.example/push", "https://other.example/push"}; !slices.Equal(endpoints, want) {
+		t.Errorf("the 410 subscription is deleted: endpoints = %v, want %v", endpoints, want)
+	}
 }
 
 func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
@@ -126,10 +143,14 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 	user := &model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
 	createUserWithReadingDueToday(t, repo, user)
 	sub := newSubscriptionAt(t, user.ID, gateway.URL+"/push")
-	require.NoError(t, repo.SaveSubscription(t.Context(), &sub))
+	if err := repo.SaveSubscription(t.Context(), &sub); err != nil {
+		t.Fatalf("SaveSubscription: %v", err)
+	}
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("GenerateVAPIDKeys: %v", err)
+	}
 	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
 	now := atClock(t, "07:00")
