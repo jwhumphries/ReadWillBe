@@ -119,30 +119,30 @@ func TestLayoutSignedInWithoutAName(t *testing.T) {
 }
 
 func TestLayoutSignedOut(t *testing.T) {
-	html := render(t, SignInPage(Page{}, "", nil))
+	html := render(t, SignInPage(Page{}, nil))
 
 	mustContain(t, html, "<!doctype html>", `<main class="flex-1 flex flex-col">`)
 	mustNotContain(t, html, "drawer", "<script")
 }
 
 func TestSignInPage(t *testing.T) {
-	zero := render(t, SignInPage(Page{}, "", nil))
-	mustContain(t, zero, "<title>Sign In - ReadWillBe</title>", `<input type="hidden" name="_csrf" value="">`, `class="input w-full"`, `data-name="PasswordInput"`)
-	mustNotContain(t, zero, "alert-error", "/auth/sign-up")
+	zero := render(t, SignInPage(Page{}, nil))
+	mustContain(t, zero, "<title>Sign In - ReadWillBe</title>", `class="input w-full"`, `data-name="PasswordInput"`)
+	mustNotContain(t, zero, "alert-error", "/auth/sign-up", "_csrf")
 
 	page := Page{}
 	page.AllowSignup = true
-	html := render(t, SignInPage(page, "tok", errors.New("invalid email or password")))
-	mustContain(t, html, `value="tok"`, "alert-error", "invalid email or password", `href="/auth/sign-up"`)
+	html := render(t, SignInPage(page, errors.New("invalid email or password")))
+	mustContain(t, html, "alert-error", "invalid email or password", `href="/auth/sign-up"`)
 }
 
 func TestSignUpPage(t *testing.T) {
-	zero := render(t, SignUpPage(Page{}, "", nil))
+	zero := render(t, SignUpPage(Page{}, nil))
 	mustContain(t, zero, "<title>Sign Up - ReadWillBe</title>", `id="signup-name"`, `data-name="PasswordInput"`, `href="/auth/sign-in"`)
-	mustNotContain(t, zero, "alert-error")
+	mustNotContain(t, zero, "alert-error", "_csrf")
 
-	html := render(t, SignUpPage(Page{}, "tok", errors.New("email already registered")))
-	mustContain(t, html, `value="tok"`, "alert-error", "email already registered")
+	html := render(t, SignUpPage(Page{}, errors.New("email already registered")))
+	mustContain(t, html, "alert-error", "email already registered")
 }
 
 func TestDashboardPage(t *testing.T) {
