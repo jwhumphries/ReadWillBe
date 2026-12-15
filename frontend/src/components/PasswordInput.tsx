@@ -26,7 +26,7 @@ export function PasswordInput({
           {label}
         </label>
       )}
-      <label className="input input-bordered flex items-center gap-2 pr-0 w-full">
+      <label className="input flex items-center gap-2 pr-0 w-full">
         <input
           id={id}
           type={visible ? 'text' : 'password'}
