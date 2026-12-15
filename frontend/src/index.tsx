@@ -8,11 +8,7 @@ import {Toaster} from './components/Toaster';
 // Import components
 import {PlanEditor} from './components/PlanEditor';
 import {NotificationBell} from './components/NotificationBell';
-import {ConfirmModal} from './components/ConfirmModal';
-import {ReadingList} from './components/ReadingList';
 import {PasswordInput} from './components/PasswordInput';
-import {DatePicker} from './components/DatePicker';
-import {ErrorBoundary} from './components/ErrorBoundary';
 import {DashboardReadings} from './components/DashboardReadings';
 
 // Component registry - maps component names to React components.
@@ -23,11 +19,7 @@ import {DashboardReadings} from './components/DashboardReadings';
 const components: Record<string, React.ComponentType<any>> = {
   PlanEditor: PlanEditor,
   NotificationBell: NotificationBell,
-  ConfirmModal: ConfirmModal,
-  ReadingList: ReadingList,
   PasswordInput: PasswordInput,
-  DatePicker: DatePicker,
-  ErrorBoundary: ErrorBoundary,
   DashboardReadings: DashboardReadings,
 };
 
