@@ -8,6 +8,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
+	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
@@ -141,7 +142,7 @@ func signOut(db *gorm.DB, cfg model.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if cookie, err := c.Request().Cookie(mw.SessionCookieName); err == nil {
 			if err := repository.DeleteSession(db.WithContext(c.Request().Context()), cookie.Value); err != nil {
-				return errors.Wrap(err, "deleting session")
+				logrus.Warnf("Failed to delete session on sign-out: %v", err)
 			}
 		}
 		mw.ClearSessionCookie(c, cfg.IsProduction())

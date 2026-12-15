@@ -239,3 +239,20 @@ func TestWrappedDraftTooLargeMapsTo413(t *testing.T) {
 	code, _ := errorStatus(fmt.Errorf("saving draft: %w", errDraftTooLarge))
 	assert.Equal(t, http.StatusRequestEntityTooLarge, code)
 }
+
+func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
+	db := setupTestDB(t)
+	require.NoError(t, db.Migrator().DropTable(&model.Session{}))
+	e := echo.New()
+	e.POST("/auth/sign-out", signOut(db, model.Config{}))
+
+	req := httptest.NewRequest(http.MethodPost, "/auth/sign-out", nil)
+	req.AddCookie(&http.Cookie{Name: mw.SessionCookieName, Value: "token"})
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusFound, rec.Code)
+	cleared := sessionCookie(rec)
+	require.NotNil(t, cleared)
+	assert.Equal(t, -1, cleared.MaxAge)
+}
