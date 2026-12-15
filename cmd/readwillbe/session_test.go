@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,12 +33,13 @@ func newSessionApp(t *testing.T) *sessionApp {
 	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, newTestHasher()))
 	e.POST("/auth/sign-out", signOut(db, cfg))
 	e.POST("/plans/draft/title", updateDraftTitle(db))
+	e.POST("/api/draft", apiSaveDraft(db))
 	e.GET("/whoami", func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
 			return c.NoContent(http.StatusUnauthorized)
 		}
-		title, _, err := getDraftData(c)
+		title, _, err := getDraftData(c, db)
 		if err != nil {
 			return err
 		}
@@ -206,4 +208,34 @@ func TestDraftPersistsOnSession(t *testing.T) {
 
 	rec = app.do(http.MethodGet, "/whoami", nil, cookie)
 	assert.Equal(t, "me@example.com|Psalms", rec.Body.String())
+}
+
+func TestOversizedDraftIsRejected(t *testing.T) {
+	app := newSessionApp(t)
+	createTestUser(t, app.db, "me@example.com", "correctpassword123")
+	cookie := app.signIn("me@example.com", "correctpassword123")
+
+	reading := `{"date":"2026-01-01","content":"` + strings.Repeat("x", MaxContentLength) + `"}`
+	n := maxDraftBytes/MaxContentLength + 1
+	body := `{"title":"Big","readings":[` + strings.TrimSuffix(strings.Repeat(reading+",", n), ",") + `]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/draft", strings.NewReader(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	app.e.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.Empty(t, storedSessionDraft(t, app.db), "nothing is stored")
+}
+
+func storedSessionDraft(t *testing.T, db *gorm.DB) string {
+	t.Helper()
+	var sess model.Session
+	require.NoError(t, db.First(&sess).Error)
+	return sess.Draft
+}
+
+func TestWrappedDraftTooLargeMapsTo413(t *testing.T) {
+	code, _ := errorStatus(fmt.Errorf("saving draft: %w", errDraftTooLarge))
+	assert.Equal(t, http.StatusRequestEntityTooLarge, code)
 }

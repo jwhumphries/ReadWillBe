@@ -26,10 +26,11 @@ func CreateSession(db *gorm.DB, userID uint, duration time.Duration) (string, er
 }
 
 // GetSessionByToken returns the unexpired session for a raw token, or
-// [gorm.ErrRecordNotFound].
+// [gorm.ErrRecordNotFound]. Draft is left empty; load it with
+// [GetSessionDraft] where it is needed.
 func GetSessionByToken(db *gorm.DB, token string) (model.Session, error) {
 	var session model.Session
-	err := db.Where("token_hash = ? AND expires_at > ?", auth.HashToken(token), time.Now()).
+	err := db.Omit("draft").Where("token_hash = ? AND expires_at > ?", auth.HashToken(token), time.Now()).
 		First(&session).Error
 	return session, err
 }
@@ -54,6 +55,13 @@ func DeleteUserSessions(db *gorm.DB, userID uint) error {
 // PurgeExpiredSessions deletes sessions past their expiry.
 func PurgeExpiredSessions(db *gorm.DB) error {
 	return db.Where("expires_at <= ?", time.Now()).Delete(&model.Session{}).Error
+}
+
+// GetSessionDraft returns the draft plan JSON stored on a session.
+func GetSessionDraft(db *gorm.DB, sessionID uint) (string, error) {
+	var session model.Session
+	err := db.Select("draft").Where("id = ?", sessionID).First(&session).Error
+	return session.Draft, errors.Wrap(err, "getting session draft")
 }
 
 // SaveSessionDraft stores the draft plan JSON on a session.

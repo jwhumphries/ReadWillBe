@@ -40,7 +40,10 @@ func TestSessionLifecycle(t *testing.T) {
 	require.NoError(t, SaveSessionDraft(db, got.ID, `{"Title":"x"}`))
 	got, err = GetSessionByToken(db, token)
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"Title":"x"}`, got.Draft)
+	assert.Empty(t, got.Draft, "the per-request lookup does not load the draft")
+	draft, err := GetSessionDraft(db, got.ID)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"Title":"x"}`, draft)
 
 	require.NoError(t, DeleteSession(db, token))
 	_, err = GetSessionByToken(db, token)

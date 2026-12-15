@@ -61,20 +61,29 @@ func createPlanForm(cfg model.Config, _ *gorm.DB) echo.HandlerFunc {
 	}
 }
 
+// maxDraftBytes caps the encoded draft stored on a session row.
+const maxDraftBytes = 1 << 20
+
+var errDraftTooLarge = echo.NewHTTPError(http.StatusRequestEntityTooLarge, "draft plan is too large")
+
 // draftData is the in-progress manual plan kept on the session row.
 type draftData struct {
 	Title    string
 	Readings []views.ManualReading
 }
 
-func getDraftData(c *echo.Context) (string, []views.ManualReading, error) {
+func getDraftData(c *echo.Context, db *gorm.DB) (string, []views.ManualReading, error) {
 	sess, ok := mw.GetSession(c)
 	if !ok {
 		return "", nil, errors.New("no session")
 	}
+	raw, err := repository.GetSessionDraft(db.WithContext(c.Request().Context()), sess.ID)
+	if err != nil {
+		return "", nil, err
+	}
 	var draft draftData
-	if sess.Draft != "" {
-		if err := json.Unmarshal([]byte(sess.Draft), &draft); err != nil {
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &draft); err != nil {
 			logrus.Errorf("getDraftData: failed to decode draft: %v", err)
 			return "", nil, err
 		}
@@ -95,11 +104,13 @@ func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.
 	if err != nil {
 		return err
 	}
+	if len(data) > maxDraftBytes {
+		return errDraftTooLarge
+	}
 	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
 		logrus.Errorf("saveDraftData: failed to save draft: %v", err)
 		return err
 	}
-	sess.Draft = string(data)
 	logrus.Debugf("saveDraftData: saved title=%q, readings=%d", title, len(readings))
 	return nil
 }
@@ -112,18 +123,17 @@ func clearDraftData(c *echo.Context, db *gorm.DB) error {
 	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, ""); err != nil {
 		return err
 	}
-	sess.Draft = ""
 	return nil
 }
 
-func manualPlanForm(cfg model.Config) echo.HandlerFunc {
+func manualPlanForm(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
 			return c.Redirect(http.StatusFound, "/auth/sign-in")
 		}
 
-		title, readings, err := getDraftData(c)
+		title, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -146,7 +156,7 @@ func updateDraftTitle(db *gorm.DB) echo.HandlerFunc {
 			return c.String(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
 		}
 
-		_, readings, err := getDraftData(c)
+		_, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -175,7 +185,7 @@ func addDraftReading(db *gorm.DB) echo.HandlerFunc {
 			return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 		}
 
-		title, readings, err := getDraftData(c)
+		title, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -194,7 +204,7 @@ func addDraftReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func getDraftReading() echo.HandlerFunc {
+func getDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -202,7 +212,7 @@ func getDraftReading() echo.HandlerFunc {
 		}
 
 		id := c.Param("id")
-		_, readings, err := getDraftData(c)
+		_, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -216,7 +226,7 @@ func getDraftReading() echo.HandlerFunc {
 	}
 }
 
-func getDraftReadingEdit() echo.HandlerFunc {
+func getDraftReadingEdit(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -224,7 +234,7 @@ func getDraftReadingEdit() echo.HandlerFunc {
 		}
 
 		id := c.Param("id")
-		_, readings, err := getDraftData(c)
+		_, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -257,7 +267,7 @@ func updateDraftReading(db *gorm.DB) echo.HandlerFunc {
 			return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 		}
 
-		title, readings, err := getDraftData(c)
+		title, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -292,7 +302,7 @@ func deleteDraftReading(db *gorm.DB) echo.HandlerFunc {
 		}
 
 		id := c.Param("id")
-		title, readings, err := getDraftData(c)
+		title, readings, err := getDraftData(c, db)
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
@@ -769,7 +779,7 @@ func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		}
 
-		title, readings, err := getDraftData(c)
+		title, readings, err := getDraftData(c, db)
 		if err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get draft").Wrap(err)
 		}
@@ -801,6 +811,9 @@ func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
 		}
 
 		if err := saveDraftData(c, db, title, readings); err != nil {
+			if errors.Is(err, errDraftTooLarge) {
+				return err
+			}
 			return echo.NewHTTPError(http.StatusInternalServerError, "failed to save draft").Wrap(err)
 		}
 
