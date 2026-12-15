@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/labstack/echo/v5"
@@ -37,7 +38,7 @@ func notificationDropdown(db *gorm.DB) echo.HandlerFunc {
 
 		readings, err := repository.GetActiveReadings(db.WithContext(c.Request().Context()), user.ID, 5)
 		if err != nil {
-			return c.NoContent(http.StatusInternalServerError)
+			return fmt.Errorf("loading notifications: %w", err)
 		}
 
 		return render(c, 200, views.NotificationDropdown(readings))
@@ -83,7 +84,7 @@ func apiNotificationReadings(db *gorm.DB) echo.HandlerFunc {
 
 		readings, err := repository.GetActiveReadings(db.WithContext(c.Request().Context()), user.ID, 10)
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to fetch readings"})
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to fetch readings").Wrap(err)
 		}
 
 		apiReadings := make([]apiReading, len(readings))

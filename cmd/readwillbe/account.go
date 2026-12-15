@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
-	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
@@ -93,7 +92,7 @@ func updateSettings(db *gorm.DB, userCache *cache.UserCache) echo.HandlerFunc {
 
 		if len(updates) > 0 {
 			if err := db.WithContext(c.Request().Context()).Model(&user).Updates(updates).Error; err != nil {
-				return c.String(http.StatusInternalServerError, "Failed to update settings")
+				return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update settings").Wrap(err)
 			}
 			// Evict the snapshot so the redirect renders what was just saved.
 			userCache.Invalidate(user.ID)
@@ -124,15 +123,13 @@ func sendTestEmailHandler(cfg model.Config) echo.HandlerFunc {
 
 		emailService, err := emailservice.NewService(cfg)
 		if err != nil {
-			logrus.Errorf("Failed to build email service: %v", err)
-			return c.String(http.StatusServiceUnavailable, "Email not configured")
+			return echo.NewHTTPError(http.StatusServiceUnavailable, "Email not configured").Wrap(err)
 		}
 
 		// The provider error can name the mail host and account, so it is
 		// logged rather than returned to the browser.
 		if err := emailService.SendTestEmail(to); err != nil {
-			logrus.Errorf("Failed to send test email: %v", err)
-			return c.String(http.StatusInternalServerError, "Failed to send test email. Check the server logs for details.")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to send test email. Check the server logs for details.").Wrap(err)
 		}
 
 		return c.String(http.StatusOK, "Test email sent successfully!")

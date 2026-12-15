@@ -25,7 +25,7 @@ func dashboardHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
 		// using optimized SQL query
 		readings, err := repository.GetDashboardReadings(db.WithContext(c.Request().Context()), user.ID)
 		if err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to load dashboard data")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load dashboard data").Wrap(err)
 		}
 
 		// Filter to active/overdue readings and group by plan
@@ -33,12 +33,12 @@ func dashboardHandler(cfg model.Config, db *gorm.DB) echo.HandlerFunc {
 
 		weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
 		if err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to load weekly stats")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
 		}
 
 		monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
 		if err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to load monthly stats")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 		}
 
 		return render(c, 200, views.Dashboard(cfg, &user, planGroups, weeklyCount, monthlyCount))
@@ -95,12 +95,12 @@ func dashboardStatsPartial(db *gorm.DB) echo.HandlerFunc {
 
 		weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
 		if err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to load weekly stats")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
 		}
 
 		monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
 		if err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to load monthly stats")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 		}
 
 		return render(c, http.StatusOK, partials.DashboardStats(weeklyCount, monthlyCount))

@@ -40,7 +40,7 @@ func completeReading(db *gorm.DB) echo.HandlerFunc {
 		reading.CompletedAt = &now
 
 		if err := db.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to update reading")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 		}
 
 		return c.Redirect(http.StatusFound, "/dashboard")
@@ -72,7 +72,7 @@ func uncompleteReading(db *gorm.DB) echo.HandlerFunc {
 		reading.CompletedAt = nil
 
 		if err := db.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to update reading")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 		}
 
 		return c.Redirect(http.StatusFound, "/history")
@@ -112,7 +112,7 @@ func updateReading(db *gorm.DB) echo.HandlerFunc {
 		reading.Content = content
 
 		if err := db.WithContext(c.Request().Context()).Save(&reading).Error; err != nil {
-			return c.String(http.StatusInternalServerError, "Failed to update reading")
+			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update reading").Wrap(err)
 		}
 
 		return c.Redirect(http.StatusFound, "/plans")
