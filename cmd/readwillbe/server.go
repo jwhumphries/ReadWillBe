@@ -33,6 +33,9 @@ import (
 	"gorm.io/gorm"
 )
 
+// csrfLookup is where the CSRF middleware finds the submitted token.
+const csrfLookup = "form:_csrf,header:X-CSRF-Token"
+
 // render writes into a buffer first, so a render error becomes a clean 500
 // through the error handler instead of a truncated page.
 func render(ctx *echo.Context, status int, t templ.Component) error {
@@ -114,7 +117,7 @@ func runServer(cmd *cobra.Command, cfgFile string) error {
 	}
 
 	e.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
-		TokenLookup:    "form:_csrf,header:X-CSRF-Token",
+		TokenLookup:    csrfLookup,
 		CookiePath:     "/",
 		CookieSecure:   cfg.IsProduction(),
 		CookieHTTPOnly: false, // Must be false so JavaScript can read the token for AJAX requests
