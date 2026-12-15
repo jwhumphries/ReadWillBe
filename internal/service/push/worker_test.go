@@ -1,6 +1,7 @@
 package push
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -117,4 +118,44 @@ func TestProcessNotifications_SkipsDisabledEmail(t *testing.T) {
 	processNotifications(model.Config{}, db, emails, false, atClock(t, "06:15"))
 
 	assert.Empty(t, emails.digests)
+}
+
+func TestRunNotificationWorker_StopsOnCancel(t *testing.T) {
+	cfg := model.Config{VAPIDPublicKey: "public", VAPIDPrivateKey: "private"}
+	db := setupTestDB(t)
+	ctx, cancel := context.WithCancel(t.Context())
+
+	done := make(chan struct{})
+	go func() {
+		RunNotificationWorker(ctx, cfg, db)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+		t.Fatal("worker returned before its context was cancelled")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not stop after its context was cancelled")
+	}
+}
+
+func TestRunNotificationWorker_ReturnsWhenUnconfigured(t *testing.T) {
+	done := make(chan struct{})
+	go func() {
+		RunNotificationWorker(t.Context(), model.Config{}, nil)
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("worker without a transport should return at once")
+	}
 }

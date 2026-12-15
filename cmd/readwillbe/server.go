@@ -4,7 +4,11 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/a-h/templ"
@@ -41,7 +45,7 @@ func render(ctx *echo.Context, status int, t templ.Component) error {
 	return nil
 }
 
-func runServer(_ *cobra.Command, _ []string) error {
+func runServer(cmd *cobra.Command, _ []string) error {
 	configureLogging()
 
 	tz := viper.GetString("tz")
@@ -171,12 +175,20 @@ func runServer(_ *cobra.Command, _ []string) error {
 		}
 	}
 
-	_ = push.StartNotificationWorker(cfg, db)
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	var jobs sync.WaitGroup
+	defer func() {
+		stop()
+		jobs.Wait()
+	}()
+
+	jobs.Go(func() { push.RunNotificationWorker(ctx, cfg, db) })
 
 	store := sessions.NewCookieStore(cfg.CookieSecret)
 	store.Options = mw.GetSecureSessionOptions(cfg)
 	e.Use(session.Middleware(store))
-	userCache := cache.NewUserCache(5*time.Minute, 10*time.Minute)
+	userCache := cache.NewUserCache(5 * time.Minute)
+	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
 	e.Use(mw.UserMiddleware(db, userCache, cfg))
 
 	appFS := afero.NewOsFs()
@@ -238,7 +250,7 @@ func runServer(_ *cobra.Command, _ []string) error {
 	e.POST("/reading/:id/uncomplete", uncompleteReading(db), generalRateLimiter)
 	e.POST("/reading/:id/update", updateReading(db), generalRateLimiter)
 
-	return e.Start(cfg.Port)
+	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, e)
 }
 
 func configureLogging() {

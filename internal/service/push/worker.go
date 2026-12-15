@@ -23,15 +23,15 @@ const (
 	emailReadingsRenderLimit = 10
 )
 
-// StartNotificationWorker starts the background notification loop and returns
-// a cancel function that stops it.
-func StartNotificationWorker(cfg model.Config, db *gorm.DB) context.CancelFunc {
+// RunNotificationWorker runs the notification loop until ctx is done. It
+// returns at once when no notification transport is configured.
+func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 	pushEnabled := cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != ""
 	emailEnabled := cfg.EmailEnabled()
 
 	if !pushEnabled && !emailEnabled {
 		logrus.Info("Neither VAPID keys nor email configured, notification worker not started")
-		return func() {}
+		return
 	}
 
 	var emailService email.Service
@@ -48,7 +48,7 @@ func StartNotificationWorker(cfg model.Config, db *gorm.DB) context.CancelFunc {
 
 	if !pushEnabled && !emailEnabled {
 		logrus.Info("No usable notification transport, notification worker not started")
-		return func() {}
+		return
 	}
 
 	if pushEnabled {
@@ -59,25 +59,20 @@ func StartNotificationWorker(cfg model.Config, db *gorm.DB) context.CancelFunc {
 		logrus.Warn("No hostname configured: links in notification email and push payloads will be relative and unusable (set READWILLBE_HOSTNAME)")
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-
-	go func() {
-		ticker := time.NewTicker(NotificationCheckInterval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				logrus.Info("Notification worker stopped")
-				return
-			case now := <-ticker.C:
-				processNotifications(cfg, db, emailService, pushEnabled, now)
-			}
-		}
-	}()
-
 	logrus.Info("Notification worker started")
-	return cancel
+
+	ticker := time.NewTicker(NotificationCheckInterval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			logrus.Info("Notification worker stopped")
+			return
+		case now := <-ticker.C:
+			processNotifications(cfg, db, emailService, pushEnabled, now)
+		}
+	}
 }
 
 // processNotifications sends the push and email notifications scheduled for the
