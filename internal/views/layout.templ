@@ -33,7 +33,7 @@ templ Layout(cfg Page, user *model.User, title string) {
 								<a href="/dashboard" class="text-3xl font-bold link link-hover">ReadWillBe</a>
 							</div>
 							<div class="flex-none">
-								@NotificationBell(0)
+								@NotificationBell(NotificationBellProps{})
 							</div>
 						</header>
 						<main id="main-content" class="flex-1 p-8 bg-base-100">

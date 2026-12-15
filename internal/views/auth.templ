@@ -22,12 +22,7 @@ templ SignInForm(cfg Page, csrf string, err error) {
 					</div>
 					<div class="space-y-1">
 						<label for="signin-password" class="text-sm font-medium">Password</label>
-						@React("PasswordInput", map[string]interface{}{
-							"id":          "signin-password",
-							"name":        "password",
-							"required":    true,
-							"placeholder": "••••••••",
-						})
+						@PasswordInput(PasswordInputProps{ID: "signin-password", Name: "password", Required: true, Placeholder: "••••••••"})
 					</div>
 					if err != nil {
 						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
@@ -73,12 +68,7 @@ templ SignUpForm(csrf string, err error) {
 					</div>
 					<div class="space-y-1">
 						<label for="signup-password" class="text-sm font-medium">Password</label>
-						@React("PasswordInput", map[string]interface{}{
-							"id":          "signup-password",
-							"name":        "password",
-							"required":    true,
-							"placeholder": "••••••••",
-						})
+						@PasswordInput(PasswordInputProps{ID: "signup-password", Name: "password", Required: true, Placeholder: "••••••••"})
 					</div>
 					if err != nil {
 						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})

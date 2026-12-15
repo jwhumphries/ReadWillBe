@@ -2,7 +2,6 @@ package views
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/jwhumphries/readwillbe/internal/model"
 	"github.com/jwhumphries/readwillbe/internal/views/components"
@@ -247,44 +246,12 @@ templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
 				<h1 class="text-3xl font-bold">Edit Reading Plan</h1>
 			</div>
 			<form method="POST" action={ templ.SafeURL(fmt.Sprintf("/plans/%d/edit", plan.ID)) }>
-				@React("PlanEditor", map[string]interface{}{
-					"initialTitle":    plan.Title,
-					"initialReadings": toReactReadingsFromDomain(plan.Readings),
-					"buttonText":      "Save Changes",
-				})
+				@PlanEditor(PlanEditorProps{InitialTitle: plan.Title, InitialReadings: planEditorReadings(plan.Readings), ButtonText: "Save Changes"})
 			</form>
 			if err != nil {
 				@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 			}
 		</div>
-	}
-}
-
-func toReactReadingsFromDomain(readings []model.Reading) []map[string]string {
-	result := make([]map[string]string, len(readings))
-	for i, r := range readings {
-		result[i] = map[string]string{
-			"id":       fmt.Sprintf("%d", r.ID),
-			"date":     formatDateForReact(r.Date, r.DateType),
-			"dateType": string(r.DateType),
-			"content":  r.Content,
-		}
-	}
-	return result
-}
-
-// formatDateForReact formats a date based on its type for the React PlanEditor
-func formatDateForReact(date time.Time, dateType model.DateType) string {
-	switch dateType {
-	case model.DateTypeWeek:
-		year, week := date.ISOWeek()
-		return fmt.Sprintf("%d-W%02d", year, week)
-	case model.DateTypeMonth:
-		return date.Format("January 2006")
-	case model.DateTypeDay:
-		fallthrough
-	default:
-		return date.Format("2006-01-02")
 	}
 }
 
@@ -303,10 +270,7 @@ templ ManualPlanCreate(cfg Page, user *model.User, title string, readings []Manu
 				<a role="tab" class="tab tab-active">Create Manually</a>
 			</div>
 			<form method="POST" action="/plans/create-manual">
-				@React("PlanEditor", map[string]interface{}{
-					"initialTitle":    title,
-					"initialReadings": toReactReadings(readings),
-				})
+				@PlanEditor(PlanEditorProps{InitialTitle: title, InitialReadings: draftEditorReadings(readings)})
 			</form>
 			if err != nil {
 				<div class="mt-4">
@@ -508,19 +472,6 @@ func calculateProgress(readings []model.Reading) int {
 		}
 	}
 	return int((float64(completed) / float64(len(readings))) * 100)
-}
-
-// toReactReadings converts ManualReading slice to a format suitable for the React PlanEditor
-func toReactReadings(readings []ManualReading) []map[string]string {
-	result := make([]map[string]string, len(readings))
-	for i, r := range readings {
-		result[i] = map[string]string{
-			"id":      r.ID,
-			"date":    r.Date,
-			"content": r.Content,
-		}
-	}
-	return result
 }
 
 templ ManualReadingRowEdit(reading ManualReading) {

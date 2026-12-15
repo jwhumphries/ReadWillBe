@@ -1,0 +1,32 @@
+package views
+
+templ islandElement(name, props string, fallback templ.Component) {
+	<react-island data-name={ name } data-props={ props }>
+		@fallback
+	</react-island>
+}
+
+// islandLoading is the fallback of islands that need JS to work at all.
+templ islandLoading() {
+	<div class="flex justify-center py-8">
+		<span class="loading loading-spinner loading-md opacity-50"></span>
+	</div>
+}
+
+// notificationBellFallback keeps the navbar's layout until the bell mounts.
+templ notificationBellFallback() {
+	<a href="/dashboard" class="btn btn-ghost btn-circle" aria-label="Notifications">
+		<div class="indicator">
+			@BellIcon("h-5 w-5")
+		</div>
+	</a>
+}
+
+// passwordInputFallback is a plain password field, so forms work without JS.
+templ passwordInputFallback(p PasswordInputProps) {
+	<div class="space-y-1">
+		<label class="input flex items-center gap-2 pr-0 w-full">
+			<input id={ p.ID } type="password" name={ p.Name } required?={ p.Required } placeholder={ p.Placeholder } class="grow"/>
+		</label>
+	</div>
+}
