@@ -1,10 +1,10 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 
 	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
 	"readwillbe/internal/views"
 
 	"github.com/labstack/echo/v5"
@@ -17,15 +17,10 @@ func (a *API) HistoryHandler(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
 
-	var readings []model.Reading
-	tx := a.Repo.DB().WithContext(c.Request().Context())
-	tx.Preload("Plan").
-		Where("plan_id IN (?) AND status = ?",
-			tx.Table("plans").Select("id").Where("user_id = ?", user.ID),
-			model.StatusCompleted,
-		).
-		Order("completed_at DESC").
-		Find(&readings)
+	readings, err := a.Repo.CompletedReadings(c.Request().Context(), user.ID)
+	if err != nil {
+		return fmt.Errorf("loading history: %w", err)
+	}
 
 	return render(c, 200, views.History(a.Config, &user, readings))
 }

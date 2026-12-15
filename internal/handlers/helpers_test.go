@@ -43,24 +43,14 @@ func createTestPlan(t *testing.T, repo *repository.Repo, user *model.User, title
 		Status: "active",
 	}
 
-	err := repo.DB().Create(plan).Error
-	require.NoError(t, err)
+	require.NoError(t, repo.CreatePlan(t.Context(), plan, nil))
 
 	return plan
 }
 
 func createTestReading(t *testing.T, repo *repository.Repo, plan *model.Plan, content string, date time.Time) *model.Reading {
 	t.Helper()
-	reading := &model.Reading{
-		PlanID:   plan.ID,
-		Content:  content,
-		Date:     date,
-		DateType: model.DateTypeDay,
-		Status:   model.StatusPending,
-	}
-
-	err := repo.DB().Create(reading).Error
-	require.NoError(t, err)
-
-	return reading
+	readings := []model.Reading{{Content: content, Date: date, DateType: model.DateTypeDay, Status: model.StatusPending}}
+	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
+	return &readings[0]
 }

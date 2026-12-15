@@ -20,7 +20,6 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 )
 
 func setupTestRepo(t *testing.T) *repository.Repo {
@@ -39,7 +38,7 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 		Email: "test@example.com",
 		Name:  "Test User",
 	}
-	repo.DB().Create(&user)
+	require.NoError(t, repo.CreateUser(t.Context(), &user))
 
 	// Setup Echo context
 	e := echo.New()
@@ -81,7 +80,7 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 
 	var plan model.Plan
 	assert.Eventually(t, func() bool {
-		repo.DB().Preload("Readings").First(&plan, "title = ?", "Test Plan")
+		plan = planTitled(t, repo, &user, "Test Plan")
 		return plan.Status == "active"
 	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually be active")
 
@@ -96,7 +95,7 @@ func TestCreatePlan_BackgroundProcessingFailure(t *testing.T) {
 		Email: "test@example.com",
 		Name:  "Test User",
 	}
-	repo.DB().Create(&user)
+	require.NoError(t, repo.CreateUser(t.Context(), &user))
 
 	// Setup Echo context
 	e := echo.New()
@@ -126,7 +125,7 @@ invalid-row`
 	// Verify plan status eventually "failed"
 	var plan model.Plan
 	assert.Eventually(t, func() bool {
-		repo.DB().First(&plan, "title = ?", "Failed Plan")
+		plan = planTitled(t, repo, &user, "Failed Plan")
 		return plan.Status == "failed"
 	}, 2*time.Second, 100*time.Millisecond, "Plan should eventually fail")
 
@@ -177,10 +176,8 @@ func TestDeletePlan(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var deletedPlan model.Plan
-		err := repo.DB().First(&deletedPlan, plan.ID).Error
-		assert.Error(t, err)
-		assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+		_, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
+		assert.ErrorIs(t, err, repository.ErrNotFound)
 	})
 
 	t.Run("delete non-existent plan", func(t *testing.T) {
@@ -231,8 +228,8 @@ func TestRenamePlan(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 
-		var updated model.Plan
-		repo.DB().First(&updated, plan.ID)
+		updated, err := repo.PlanForUser(t.Context(), user.ID, plan.ID)
+		require.NoError(t, err)
 		assert.Equal(t, "New Title", updated.Title)
 	})
 
@@ -283,7 +280,7 @@ func TestEditPlan(t *testing.T) {
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-01"), DateType: model.DateTypeDay, Content: "Reading 1", Status: model.StatusPending},
 		{PlanID: plan.ID, Date: timeMustParse("2025-01-02"), DateType: model.DateTypeDay, Content: "Reading 2", Status: model.StatusPending},
 	}
-	repo.DB().Create(&readings)
+	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
 
 	t.Run("successfully update plan", func(t *testing.T) {
 		e := echo.New()
@@ -318,8 +315,8 @@ func TestEditPlan(t *testing.T) {
 		assert.Equal(t, "/plans", rec.Header().Get("Location"))
 
 		// Verify updates in DB
-		var updatedPlan model.Plan
-		repo.DB().Preload("Readings").First(&updatedPlan, plan.ID)
+		updatedPlan, err := repo.PlanWithReadings(t.Context(), user.ID, plan.ID)
+		require.NoError(t, err)
 
 		assert.Equal(t, "Updated Title", updatedPlan.Title)
 		assert.Len(t, updatedPlan.Readings, 2)
@@ -375,4 +372,20 @@ func timeMustParse(value string) time.Time {
 		panic(err)
 	}
 	return t
+}
+
+// planTitled returns user's plan with the given title, or a zero plan. It
+// does not fail the test, so it is safe inside assert.Eventually.
+func planTitled(t *testing.T, repo *repository.Repo, user *model.User, title string) model.Plan {
+	t.Helper()
+	plans, err := repo.PlansForUser(t.Context(), user.ID)
+	if err != nil {
+		return model.Plan{}
+	}
+	for _, p := range plans {
+		if p.Title == title {
+			return p
+		}
+	}
+	return model.Plan{}
 }

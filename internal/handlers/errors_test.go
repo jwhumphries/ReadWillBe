@@ -187,9 +187,7 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "stats@example.com", "password123")
-	sqlDB, err := repo.DB().DB()
-	require.NoError(t, err)
-	require.NoError(t, sqlDB.Close())
+	require.NoError(t, repo.Close())
 
 	logger, hook := newLogRecorder()
 	e := echo.New()

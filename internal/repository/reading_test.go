@@ -4,74 +4,30 @@ import (
 	"testing"
 	"time"
 
-	"readwillbe/internal/model"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
+
+	"readwillbe/internal/model"
 )
 
-func setupTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	return testRepo(t).db
-}
-
-func createTestUser(t *testing.T, db *gorm.DB, email, password string) *model.User {
-	t.Helper()
-	user := &model.User{
-		Email:    email,
-		Name:     "Test User",
-		Password: password, // In tests we don't need actual hashing
-	}
-	err := db.Create(user).Error
-	require.NoError(t, err)
-	return user
-}
-
-func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *model.Plan {
-	t.Helper()
-	plan := &model.Plan{
-		Title:  title,
-		UserID: user.ID,
-		Status: "active",
-	}
-	err := db.Create(plan).Error
-	require.NoError(t, err)
-	return plan
-}
-
-func createTestReading(t *testing.T, db *gorm.DB, plan *model.Plan, content string, date time.Time) *model.Reading {
-	t.Helper()
-	reading := &model.Reading{
-		PlanID:   plan.ID,
-		Content:  content,
-		Date:     date,
-		DateType: model.DateTypeDay,
-		Status:   model.StatusPending,
-	}
-	err := db.Create(reading).Error
-	require.NoError(t, err)
-	return reading
-}
-
 func TestGetDashboardReadings(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "dashboard@example.com", "password")
-	plan := createTestPlan(t, db, user, "Test Plan")
+	repo := testRepo(t)
+	user := createUser(t, repo, "dashboard@example.com")
+	plan := createPlan(t, repo, user, "Test Plan")
 
 	now := time.Now()
 	// Create past reading (overdue)
-	pastReading := createTestReading(t, db, plan, "Past Reading", now.AddDate(0, 0, -2))
+	pastReading := createReading(t, repo, plan, "Past Reading", now.AddDate(0, 0, -2))
 	// Create today's reading (active)
-	todayReading := createTestReading(t, db, plan, "Today Reading", now)
+	todayReading := createReading(t, repo, plan, "Today Reading", now)
 	// Create future reading (not active, not overdue) - should be filtered out
-	futureReading := createTestReading(t, db, plan, "Future Reading", now.AddDate(0, 0, 5))
+	futureReading := createReading(t, repo, plan, "Future Reading", now.AddDate(0, 0, 5))
 	// Create completed reading (should be filtered out)
-	completedReading := createTestReading(t, db, plan, "Completed Reading", now.AddDate(0, 0, -1))
+	completedReading := createReading(t, repo, plan, "Completed Reading", now.AddDate(0, 0, -1))
 	completedReading.Status = model.StatusCompleted
-	db.Save(completedReading)
+	repo.db.Save(completedReading)
 
-	readings, err := GetDashboardReadings(db, user.ID)
+	readings, err := repo.DashboardReadings(t.Context(), user.ID)
 	require.NoError(t, err)
 
 	assert.Len(t, readings, 2)
@@ -87,104 +43,104 @@ func TestGetDashboardReadings(t *testing.T) {
 }
 
 func TestGetActiveReadingsCount(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "active@example.com", "password")
-	plan := createTestPlan(t, db, user, "Test Plan")
+	repo := testRepo(t)
+	user := createUser(t, repo, "active@example.com")
+	plan := createPlan(t, repo, user, "Test Plan")
 
 	now := time.Now()
 
 	// Active today
-	createTestReading(t, db, plan, "Active 1", now)
+	createReading(t, repo, plan, "Active 1", now)
 
 	// Active today but different time
-	createTestReading(t, db, plan, "Active 2", now)
+	createReading(t, repo, plan, "Active 2", now)
 
 	// Past (not active today)
-	createTestReading(t, db, plan, "Past", now.AddDate(0, 0, -2))
+	createReading(t, repo, plan, "Past", now.AddDate(0, 0, -2))
 
 	// Future (not active today)
-	createTestReading(t, db, plan, "Future", now.AddDate(0, 0, 2))
+	createReading(t, repo, plan, "Future", now.AddDate(0, 0, 2))
 
-	count, err := GetActiveReadingsCount(db, user.ID)
+	count, err := repo.ActiveReadingsCount(t.Context(), user.ID)
 	require.NoError(t, err)
 	assert.Equal(t, int64(2), count)
 }
 
 func TestGetActiveReadings(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "active_list@example.com", "password")
-	plan := createTestPlan(t, db, user, "Test Plan")
+	repo := testRepo(t)
+	user := createUser(t, repo, "active_list@example.com")
+	plan := createPlan(t, repo, user, "Test Plan")
 
 	now := time.Now()
-	createTestReading(t, db, plan, "Active 1", now)
-	createTestReading(t, db, plan, "Active 2", now)
-	createTestReading(t, db, plan, "Past", now.AddDate(0, 0, -2))
+	createReading(t, repo, plan, "Active 1", now)
+	createReading(t, repo, plan, "Active 2", now)
+	createReading(t, repo, plan, "Past", now.AddDate(0, 0, -2))
 
-	readings, err := GetActiveReadings(db, user.ID, 0)
+	readings, err := repo.ActiveReadings(t.Context(), user.ID, 0)
 	require.NoError(t, err)
 	assert.Len(t, readings, 2)
 
 	// Test limit
-	readingsLimit, err := GetActiveReadings(db, user.ID, 1)
+	readingsLimit, err := repo.ActiveReadings(t.Context(), user.ID, 1)
 	require.NoError(t, err)
 	assert.Len(t, readingsLimit, 1)
 }
 
 func TestGetWeeklyCompletedReadingsCount(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "weekly@example.com", "password")
-	plan := createTestPlan(t, db, user, "Test Plan")
+	repo := testRepo(t)
+	user := createUser(t, repo, "weekly@example.com")
+	plan := createPlan(t, repo, user, "Test Plan")
 
 	now := time.Now()
 
 	// Completed this week
-	r1 := createTestReading(t, db, plan, "Completed 1", now)
+	r1 := createReading(t, repo, plan, "Completed 1", now)
 	r1.Status = model.StatusCompleted
 	completedAt1 := now
 	r1.CompletedAt = &completedAt1
-	db.Save(r1)
+	repo.db.Save(r1)
 
 	// Completed but last week
 	// Use -14 days to be safely outside the current week regardless of day of week
-	r2 := createTestReading(t, db, plan, "Completed 2", now.AddDate(0, 0, -14))
+	r2 := createReading(t, repo, plan, "Completed 2", now.AddDate(0, 0, -14))
 	r2.Status = model.StatusCompleted
 	completedAt2 := now.AddDate(0, 0, -14)
 	r2.CompletedAt = &completedAt2
-	db.Save(r2)
+	repo.db.Save(r2)
 
 	// Pending
-	createTestReading(t, db, plan, "Pending", now)
+	createReading(t, repo, plan, "Pending", now)
 
-	count, err := GetWeeklyCompletedReadingsCount(db, user.ID)
+	count, err := repo.WeeklyCompletedCount(t.Context(), user.ID)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count)
 }
 
 func TestGetMonthlyCompletedReadingsCount(t *testing.T) {
-	db := setupTestDB(t)
-	user := createTestUser(t, db, "monthly@example.com", "password")
-	plan := createTestPlan(t, db, user, "Test Plan")
+	repo := testRepo(t)
+	user := createUser(t, repo, "monthly@example.com")
+	plan := createPlan(t, repo, user, "Test Plan")
 
 	now := time.Now()
 
 	// Completed this month
-	r1 := createTestReading(t, db, plan, "Completed 1", now)
+	r1 := createReading(t, repo, plan, "Completed 1", now)
 	r1.Status = model.StatusCompleted
 	completedAt1 := now
 	r1.CompletedAt = &completedAt1
-	db.Save(r1)
+	repo.db.Save(r1)
 
 	// Completed but last month
-	r2 := createTestReading(t, db, plan, "Completed 2", now.AddDate(0, -2, 0))
+	r2 := createReading(t, repo, plan, "Completed 2", now.AddDate(0, -2, 0))
 	r2.Status = model.StatusCompleted
 	completedAt2 := now.AddDate(0, -2, 0)
 	r2.CompletedAt = &completedAt2
-	db.Save(r2)
+	repo.db.Save(r2)
 
 	// Pending
-	createTestReading(t, db, plan, "Pending", now)
+	createReading(t, repo, plan, "Pending", now)
 
-	count, err := GetMonthlyCompletedReadingsCount(db, user.ID)
+	count, err := repo.MonthlyCompletedCount(t.Context(), user.ID)
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count)
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/labstack/echo/v5"
 
 	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
 	"readwillbe/internal/views"
 )
 
@@ -18,9 +17,9 @@ func (a *API) NotificationCount(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	count, err := repository.GetActiveReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
+	count, err := a.Repo.ActiveReadingsCount(c.Request().Context(), user.ID)
 	if err != nil {
-		// Log error but return 0 count
+		c.Logger().Warn("counting active readings", "error", err)
 		return render(c, 200, views.NotificationBell(0))
 	}
 
@@ -34,7 +33,7 @@ func (a *API) NotificationDropdown(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	readings, err := repository.GetActiveReadings(a.Repo.DB().WithContext(c.Request().Context()), user.ID, 5)
+	readings, err := a.Repo.ActiveReadings(c.Request().Context(), user.ID, 5)
 	if err != nil {
 		return fmt.Errorf("loading notifications: %w", err)
 	}
@@ -51,8 +50,9 @@ func (a *API) APINotificationCount(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	}
 
-	count, err := repository.GetActiveReadingsCount(a.Repo.DB().WithContext(c.Request().Context()), user.ID)
+	count, err := a.Repo.ActiveReadingsCount(c.Request().Context(), user.ID)
 	if err != nil {
+		c.Logger().Warn("counting active readings", "error", err)
 		return c.JSON(http.StatusOK, map[string]int{"count": 0})
 	}
 
@@ -78,7 +78,7 @@ func (a *API) APINotificationReadings(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 	}
 
-	readings, err := repository.GetActiveReadings(a.Repo.DB().WithContext(c.Request().Context()), user.ID, 10)
+	readings, err := a.Repo.ActiveReadings(c.Request().Context(), user.ID, 10)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to fetch readings").Wrap(err)
 	}
