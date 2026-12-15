@@ -58,11 +58,11 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 
 	var req PushSubscriptionRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request")
 	}
 
 	if err := validatePushSubscription(req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
 	ctx := c.Request().Context()
@@ -71,7 +71,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 		return fmt.Errorf("counting push subscriptions: %w", err)
 	}
 	if count >= MaxSubscriptionsPerUser {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
+		return echo.NewHTTPError(http.StatusBadRequest, "maximum subscriptions reached")
 	}
 
 	subscription := model.PushSubscription{
@@ -99,7 +99,7 @@ func (a *API) RemoveSubscription(c *echo.Context) error {
 		Endpoint string `json:"endpoint"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request")
 	}
 
 	if err := a.Repo.RemoveSubscription(c.Request().Context(), user.ID, req.Endpoint); err != nil {

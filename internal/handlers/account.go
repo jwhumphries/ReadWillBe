@@ -65,7 +65,7 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 	if updatePush {
 		notificationTime := c.FormValue("notification_time")
 		if notificationTime != "" && !timeFormatRegex.MatchString(notificationTime) {
-			return c.String(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", notificationTime))
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", notificationTime))
 		}
 
 		push = &repository.PushSettings{
@@ -77,12 +77,12 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 	if updateEmail {
 		notificationEmail := strings.TrimSpace(c.FormValue("notification_email"))
 		if notificationEmail != "" && !isValidEmail(notificationEmail) {
-			return c.String(http.StatusBadRequest, "Invalid email address")
+			return echo.NewHTTPError(http.StatusBadRequest, "Invalid email address")
 		}
 
 		emailNotificationTime := c.FormValue("email_notification_time")
 		if emailNotificationTime != "" && !timeFormatRegex.MatchString(emailNotificationTime) {
-			return c.String(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", emailNotificationTime))
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", emailNotificationTime))
 		}
 
 		email = &repository.EmailSettings{
@@ -106,7 +106,7 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 // SendTestEmailHandler sends a test email to the given address or the user's own.
 func (a *API) SendTestEmailHandler(c *echo.Context) error {
 	if !a.Config.EmailEnabled() {
-		return c.String(http.StatusServiceUnavailable, "Email not configured")
+		return echo.NewHTTPError(http.StatusServiceUnavailable, "Email not configured")
 	}
 
 	user, ok := mw.GetSessionUser(c)
@@ -119,7 +119,7 @@ func (a *API) SendTestEmailHandler(c *echo.Context) error {
 		to = user.Email
 	}
 	if !isValidEmail(to) {
-		return c.String(http.StatusBadRequest, "Invalid email address")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid email address")
 	}
 
 	emailService, err := emailservice.NewService(a.Config)

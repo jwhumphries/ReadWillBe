@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -225,4 +226,44 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	assert.Contains(t, rec.Header().Get("HX-Trigger"), "Failed to load weekly stats")
 	require.Len(t, hook.AllEntries(), 1)
 	assert.Contains(t, hook.LastEntry().Attrs["error"].(error).Error(), "closed")
+}
+
+func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "errors@example.com", "password123")
+	e := newPushTestServer(t, repo, user)
+	api := &API{Repo: repo}
+	e.GET("/api/plans/:id/status", api.APIPlanStatus)
+	e.POST("/plans/draft/title", api.UpdateDraftTitle)
+	e.POST("/reading/:id/complete", api.CompleteReading)
+
+	t.Run("api errors are JSON messages", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodGet, "/api/plans/999/status", nil)
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.JSONEq(t, `{"message":"plan not found"}`, rec.Body.String())
+
+		rec = postJSON(e, "/api/push/subscribe", `{"endpoint":"http://push.example/a"}`)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.JSONEq(t, `{"message":"endpoint must use HTTPS"}`, rec.Body.String())
+	})
+
+	t.Run("htmx 4xx triggers a toast", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", map[string]string{"HX-Request": "true"})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.JSONEq(t, `{"toast":{"message":"Invalid reading ID","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+
+		req := httptest.NewRequest(http.MethodPost, "/plans/draft/title", strings.NewReader("title=%3Dcmd"))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
+		req.Header.Set("HX-Request", "true")
+		rec = httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Title cannot start with formula characters")
+	})
+
+	t.Run("plain request keeps the text message", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", nil)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "Invalid reading ID", rec.Body.String())
+	})
 }
