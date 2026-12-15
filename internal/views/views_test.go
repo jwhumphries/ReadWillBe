@@ -97,3 +97,29 @@ func TestPlanEditorReadingsFormatEachDateType(t *testing.T) {
 		t.Fatalf("planEditorReadings = %+v, want %+v", got, want)
 	}
 }
+
+func TestLayoutSignedIn(t *testing.T) {
+	user := &model.User{Name: "Élodie", Email: "e@example.com"}
+
+	html := render(t, History(Page{}, user, nil))
+
+	mustContain(t, html,
+		"<title>History - ReadWillBe</title>",
+		`<div class="avatar avatar-placeholder">`, `<span class="text-xl">É</span>`,
+		`<a href="/history" class="menu-active">`, `<a href="/dashboard" class="">`,
+		`data-name="NotificationBell"`, `action="/auth/sign-out"`,
+	)
+}
+
+func TestLayoutSignedInWithoutAName(t *testing.T) {
+	html := render(t, History(Page{}, &model.User{Email: "e@example.com"}, nil))
+
+	mustContain(t, html, `<span class="text-xl"></span>`)
+}
+
+func TestLayoutSignedOut(t *testing.T) {
+	html := render(t, SignInPage(Page{}, "", nil))
+
+	mustContain(t, html, "<!doctype html>", `<main class="flex-1 flex flex-col">`)
+	mustNotContain(t, html, "drawer", "<script")
+}
