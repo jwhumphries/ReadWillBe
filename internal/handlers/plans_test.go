@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -26,7 +27,7 @@ import (
 
 func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
-	repo, err := repository.Open(":memory:")
+	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo

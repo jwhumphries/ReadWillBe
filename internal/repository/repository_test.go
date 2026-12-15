@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"log/slog"
 	"path/filepath"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 
 func testRepo(t *testing.T) *Repo {
 	t.Helper()
-	repo, err := Open(":memory:")
+	repo, err := Open(":memory:", discardLogger())
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
 	return repo
@@ -28,7 +29,7 @@ func TestOpenMigratesSchema(t *testing.T) {
 }
 
 func TestOpenCreatesDatabaseDirectory(t *testing.T) {
-	repo, err := Open(filepath.Join(t.TempDir(), "sub", "test.db"))
+	repo, err := Open(filepath.Join(t.TempDir(), "sub", "test.db"), discardLogger())
 	require.NoError(t, err)
 	require.NoError(t, repo.Close())
 }
@@ -55,7 +56,7 @@ func TestOpenBackfillsEmailTimeFromNotificationTime(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, sqlDB.Close())
 
-	repo, err := Open(path)
+	repo, err := Open(path, discardLogger())
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
 
@@ -68,13 +69,13 @@ func TestOpenBackfillsEmailTimeFromNotificationTime(t *testing.T) {
 // leave a user's chosen email time alone.
 func TestOpenDoesNotOverwriteEmailTimeOnLaterRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test.db")
-	repo, err := Open(path)
+	repo, err := Open(path, discardLogger())
 	require.NoError(t, err)
 	user := &model.User{Email: "reader@example.com", NotificationTime: "07:30", EmailNotificationTime: "18:00"}
 	require.NoError(t, repo.db.Create(user).Error)
 	require.NoError(t, repo.Close())
 
-	repo, err = Open(path)
+	repo, err = Open(path, discardLogger())
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, repo.Close()) })
 
@@ -82,3 +83,5 @@ func TestOpenDoesNotOverwriteEmailTimeOnLaterRuns(t *testing.T) {
 	require.NoError(t, repo.db.First(&reloaded, user.ID).Error)
 	assert.Equal(t, "18:00", reloaded.EmailNotificationTime)
 }
+
+func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }

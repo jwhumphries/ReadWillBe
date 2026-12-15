@@ -46,7 +46,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		time.Local = loc
 	}
 
-	repo, err := repository.Open(cfg.DBPath)
+	repo, err := repository.Open(cfg.DBPath, logger)
 	if err != nil {
 		return fmt.Errorf("opening database: %w", err)
 	}

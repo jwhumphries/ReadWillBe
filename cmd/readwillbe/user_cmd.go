@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -33,7 +34,8 @@ and signs that user out everywhere. For example:
 			if err != nil {
 				return err
 			}
-			repo, err := repository.Open(cfg.DBPath)
+			logger := slog.New(slog.NewJSONHandler(cmd.ErrOrStderr(), &slog.HandlerOptions{Level: cfg.Level()}))
+			repo, err := repository.Open(cfg.DBPath, logger)
 			if err != nil {
 				return fmt.Errorf("opening database: %w", err)
 			}

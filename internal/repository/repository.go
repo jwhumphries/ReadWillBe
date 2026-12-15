@@ -5,13 +5,13 @@ package repository
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 
 	"readwillbe/internal/model"
 )
@@ -44,15 +44,16 @@ func models() []any {
 }
 
 // Open opens the SQLite database at path, creating it if needed, and
-// migrates the schema. Use ":memory:" for tests.
-func Open(path string) (*Repo, error) {
+// migrates the schema. Failed and slow queries are logged to log. Use
+// ":memory:" for tests.
+func Open(path string, log *slog.Logger) (*Repo, error) {
 	if path != ":memory:" {
 		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil { //nolint:forbidigo // SQLite opens path on the real disk, so its directory must exist there
 			return nil, fmt.Errorf("create database directory: %w", err)
 		}
 	}
 	db, err := gorm.Open(gormlite.Open(path), &gorm.Config{
-		Logger:         logger.Default.LogMode(logger.Silent),
+		Logger:         newGormLogger(log),
 		TranslateError: true,
 	})
 	if err != nil {

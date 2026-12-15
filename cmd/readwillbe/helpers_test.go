@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func newTestHasher() *auth.Hasher {
 
 func setupTestRepo(t *testing.T) *repository.Repo {
 	t.Helper()
-	repo, err := repository.Open(":memory:")
+	repo, err := repository.Open(":memory:", slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = repo.Close() })
 	return repo
