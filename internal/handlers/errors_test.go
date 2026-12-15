@@ -8,13 +8,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	mw "github.com/jwhumphries/readwillbe/internal/middleware"
 	"github.com/jwhumphries/readwillbe/internal/repository"
@@ -96,21 +95,67 @@ func serveWithHeaders(e *echo.Echo, method, path string, header map[string]strin
 	return rec
 }
 
+// loggedError returns the error attribute of a log entry.
+func loggedError(t *testing.T, entry logEntry) error {
+	t.Helper()
+	err, ok := entry.Attrs["error"].(error)
+	if !ok {
+		t.Fatalf("log entry error attr = %#v, want an error", entry.Attrs["error"])
+	}
+	return err
+}
+
+// requireEntries fails the test unless hook holds exactly n log entries.
+func requireEntries(t *testing.T, hook *logRecorder, n int) {
+	t.Helper()
+	if got := hook.AllEntries(); len(got) != n {
+		t.Fatalf("log entries = %d (%v), want %d", len(got), got, n)
+	}
+}
+
+// assertNoEntries reports an error if hook holds any log entries.
+func assertNoEntries(t *testing.T, hook *logRecorder) {
+	t.Helper()
+	if got := hook.AllEntries(); len(got) != 0 {
+		t.Errorf("log entries = %v, want none", got)
+	}
+}
+
+// assertStatus reports an error unless rec has the given status code.
+func assertStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
+	t.Helper()
+	if rec.Code != want {
+		t.Errorf("status = %d, want %d (body %q)", rec.Code, want, rec.Body.String())
+	}
+}
+
 func TestErrorHandlerLogsUnknownErrorWithCause(t *testing.T) {
 	e, hook := newErrorTestServer(t)
 
 	rec := serveWithHeaders(e, http.MethodGet, "/fail", nil)
 
-	assert.Equal(t, http.StatusInternalServerError, rec.Code)
-	assert.Equal(t, "Internal Server Error", rec.Body.String())
-	assert.NotContains(t, rec.Body.String(), "disk on fire")
+	assertStatus(t, rec, http.StatusInternalServerError)
+	if got := rec.Body.String(); got != "Internal Server Error" {
+		t.Errorf("body = %q, want %q", got, "Internal Server Error")
+	}
+	if strings.Contains(rec.Body.String(), "disk on fire") {
+		t.Errorf("body %q leaks the cause", rec.Body.String())
+	}
 
-	require.Len(t, hook.AllEntries(), 1)
+	requireEntries(t, hook, 1)
 	entry := hook.LastEntry()
-	assert.Equal(t, slog.LevelError, entry.Level)
-	assert.ErrorIs(t, entry.Attrs["error"].(error), errBoom)
-	assert.Equal(t, int64(http.StatusInternalServerError), entry.Attrs["status"])
-	assert.Equal(t, "/fail", entry.Attrs["path"])
+	if entry.Level != slog.LevelError {
+		t.Errorf("level = %v, want %v", entry.Level, slog.LevelError)
+	}
+	if err := loggedError(t, entry); !errors.Is(err, errBoom) {
+		t.Errorf("logged error = %v, want errBoom", err)
+	}
+	if got := entry.Attrs["status"]; got != int64(http.StatusInternalServerError) {
+		t.Errorf("status attr = %#v, want int64(%d)", got, http.StatusInternalServerError)
+	}
+	if got := entry.Attrs["path"]; got != "/fail" {
+		t.Errorf("path attr = %#v, want %q", got, "/fail")
+	}
 }
 
 func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
@@ -123,23 +168,29 @@ func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
 
 	rec := serveWithHeaders(e, http.MethodPost, "/x", nil)
 
-	assert.Equal(t, http.StatusInternalServerError, rec.Code)
-	assert.Equal(t, "Failed to update plan", rec.Body.String())
-	require.Len(t, hook.AllEntries(), 1)
-	assert.ErrorIs(t, hook.LastEntry().Attrs["error"].(error), errBoom)
+	assertStatus(t, rec, http.StatusInternalServerError)
+	if got := rec.Body.String(); got != "Failed to update plan" {
+		t.Errorf("body = %q, want %q", got, "Failed to update plan")
+	}
+	requireEntries(t, hook, 1)
+	if err := loggedError(t, hook.LastEntry()); !errors.Is(err, errBoom) {
+		t.Errorf("logged error = %v, want errBoom", err)
+	}
 }
 
 func TestErrorHandlerDoesNotLog4xx(t *testing.T) {
 	e, hook := newErrorTestServer(t)
 
 	rec := serveWithHeaders(e, http.MethodGet, "/bad", nil)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.Equal(t, "title is required", rec.Body.String())
+	assertStatus(t, rec, http.StatusBadRequest)
+	if got := rec.Body.String(); got != "title is required" {
+		t.Errorf("body = %q, want %q", got, "title is required")
+	}
 
 	rec = serveWithHeaders(e, http.MethodGet, "/missing", nil)
-	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assertStatus(t, rec, http.StatusNotFound)
 
-	assert.Empty(t, hook.AllEntries())
+	assertNoEntries(t, hook)
 }
 
 func TestErrorHandlerResponseShapes(t *testing.T) {
@@ -147,23 +198,34 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 
 	t.Run("plain request gets text", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/bad", nil)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Contains(t, rec.Header().Get(echo.HeaderContentType), "text/plain")
-		assert.Empty(t, rec.Header().Get("HX-Trigger"))
+		assertStatus(t, rec, http.StatusBadRequest)
+		if ct := rec.Header().Get(echo.HeaderContentType); !strings.Contains(ct, "text/plain") {
+			t.Errorf("Content-Type = %q, want text/plain", ct)
+		}
+		if got := rec.Header().Get("HX-Trigger"); got != "" {
+			t.Errorf("HX-Trigger = %q, want empty", got)
+		}
 	})
 
 	t.Run("htmx request gets a toast event", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/fail", map[string]string{"HX-Request": "true"})
-		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assertStatus(t, rec, http.StatusInternalServerError)
 
 		var trigger map[string]map[string]string
-		require.NoError(t, json.Unmarshal([]byte(rec.Header().Get("HX-Trigger")), &trigger))
-		assert.Equal(t, map[string]string{"message": "Internal Server Error", "type": "error"}, trigger["toast"])
+		if err := json.Unmarshal([]byte(rec.Header().Get("HX-Trigger")), &trigger); err != nil {
+			t.Fatalf("HX-Trigger %q: %v", rec.Header().Get("HX-Trigger"), err)
+		}
+		want := map[string]string{"message": "Internal Server Error", "type": "error"}
+		if got := trigger["toast"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("toast = %v, want %v", got, want)
+		}
 	})
 
 	t.Run("boosted htmx request is treated as plain", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/bad", map[string]string{"HX-Request": "true", "HX-Boosted": "true"})
-		assert.Empty(t, rec.Header().Get("HX-Trigger"))
+		if got := rec.Header().Get("HX-Trigger"); got != "" {
+			t.Errorf("HX-Trigger = %q, want empty", got)
+		}
 	})
 
 	t.Run("api request gets JSON", func(t *testing.T) {
@@ -175,18 +237,28 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 			"/api/bad":  {http.StatusBadRequest, "title is required"},
 		} {
 			rec := serveWithHeaders(e, http.MethodGet, path, map[string]string{"HX-Request": "true"})
-			assert.Equal(t, want.code, rec.Code, path)
-			assert.Contains(t, rec.Header().Get(echo.HeaderContentType), "application/json", path)
+			if rec.Code != want.code {
+				t.Errorf("%s: status = %d, want %d", path, rec.Code, want.code)
+			}
+			if ct := rec.Header().Get(echo.HeaderContentType); !strings.Contains(ct, "application/json") {
+				t.Errorf("%s: Content-Type = %q, want application/json", path, ct)
+			}
 			var body map[string]string
-			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body), path)
-			assert.Equal(t, want.message, body["message"], path)
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%s: body %q: %v", path, rec.Body.String(), err)
+			}
+			if body["message"] != want.message {
+				t.Errorf("%s: message = %q, want %q", path, body["message"], want.message)
+			}
 		}
 	})
 
 	t.Run("HEAD request gets no body", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodHead, "/fail", nil)
-		assert.Equal(t, http.StatusInternalServerError, rec.Code)
-		assert.Empty(t, rec.Body.String())
+		assertStatus(t, rec, http.StatusInternalServerError)
+		if got := rec.Body.String(); got != "" {
+			t.Errorf("body = %q, want empty", got)
+		}
 	})
 }
 
@@ -194,20 +266,22 @@ func TestErrorHandlerMapsConflictTo409(t *testing.T) {
 	e, hook := newErrorTestServer(t)
 
 	rec := serveWithHeaders(e, http.MethodGet, "/api/conflict", nil)
-	assert.Equal(t, http.StatusConflict, rec.Code)
-	assert.JSONEq(t, `{"message":"Conflict"}`, rec.Body.String())
+	assertStatus(t, rec, http.StatusConflict)
+	assertJSONEq(t, `{"message":"Conflict"}`, rec.Body.String())
 
 	rec = serveWithHeaders(e, http.MethodGet, "/conflict", map[string]string{"HX-Request": "true"})
-	assert.Equal(t, http.StatusConflict, rec.Code)
-	assert.JSONEq(t, `{"toast":{"message":"Conflict","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+	assertStatus(t, rec, http.StatusConflict)
+	assertJSONEq(t, `{"toast":{"message":"Conflict","type":"error"}}`, rec.Header().Get("HX-Trigger"))
 
-	assert.Empty(t, hook.AllEntries())
+	assertNoEntries(t, hook)
 }
 
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "stats@example.com", "password123")
-	require.NoError(t, repo.Close())
+	if err := repo.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
 
 	logger, hook := newLogRecorder()
 	e := echo.New()
@@ -222,10 +296,14 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 
 	rec := serveWithHeaders(e, http.MethodGet, "/partials/dashboard-stats", map[string]string{"HX-Request": "true"})
 
-	assert.Equal(t, http.StatusInternalServerError, rec.Code)
-	assert.Contains(t, rec.Header().Get("HX-Trigger"), "Failed to load weekly stats")
-	require.Len(t, hook.AllEntries(), 1)
-	assert.Contains(t, hook.LastEntry().Attrs["error"].(error).Error(), "closed")
+	assertStatus(t, rec, http.StatusInternalServerError)
+	if got := rec.Header().Get("HX-Trigger"); !strings.Contains(got, "Failed to load weekly stats") {
+		t.Errorf("HX-Trigger = %q, want it to contain %q", got, "Failed to load weekly stats")
+	}
+	requireEntries(t, hook, 1)
+	if err := loggedError(t, hook.LastEntry()); !strings.Contains(err.Error(), "closed") {
+		t.Errorf("logged error = %q, want it to contain %q", err.Error(), "closed")
+	}
 }
 
 func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
@@ -240,35 +318,41 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 
 	t.Run("api errors are JSON messages", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodGet, "/api/plans/999/status", nil)
-		assert.Equal(t, http.StatusNotFound, rec.Code)
-		assert.JSONEq(t, `{"message":"plan not found"}`, rec.Body.String())
+		assertStatus(t, rec, http.StatusNotFound)
+		assertJSONEq(t, `{"message":"plan not found"}`, rec.Body.String())
 
 		rec = postJSON(e, "/api/push/subscribe", `{"endpoint":"http://push.example/a"}`)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.JSONEq(t, `{"message":"endpoint must use HTTPS"}`, rec.Body.String())
+		assertStatus(t, rec, http.StatusBadRequest)
+		assertJSONEq(t, `{"message":"endpoint must use HTTPS"}`, rec.Body.String())
 	})
 
 	t.Run("htmx 4xx triggers a toast", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", map[string]string{"HX-Request": "true"})
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.JSONEq(t, `{"toast":{"message":"Invalid reading ID","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+		assertStatus(t, rec, http.StatusBadRequest)
+		assertJSONEq(t, `{"toast":{"message":"Invalid reading ID","type":"error"}}`, rec.Header().Get("HX-Trigger"))
 
 		req := httptest.NewRequest(http.MethodPost, "/plans/draft/title", strings.NewReader("title=%3Dcmd"))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
 		req.Header.Set("HX-Request", "true")
 		rec = httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Title cannot start with formula characters")
+		assertStatus(t, rec, http.StatusBadRequest)
+		if got := rec.Header().Get("HX-Trigger"); !strings.Contains(got, "Title cannot start with formula characters") {
+			t.Errorf("HX-Trigger = %q, want the formula-character message", got)
+		}
 
 		rec = serveWithHeaders(e, http.MethodPost, "/plans/draft/reading", map[string]string{"HX-Request": "true"})
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Date and content are required")
+		assertStatus(t, rec, http.StatusBadRequest)
+		if got := rec.Header().Get("HX-Trigger"); !strings.Contains(got, "Date and content are required") {
+			t.Errorf("HX-Trigger = %q, want the required-fields message", got)
+		}
 	})
 
 	t.Run("plain request keeps the text message", func(t *testing.T) {
 		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", nil)
-		assert.Equal(t, http.StatusBadRequest, rec.Code)
-		assert.Equal(t, "Invalid reading ID", rec.Body.String())
+		assertStatus(t, rec, http.StatusBadRequest)
+		if got := rec.Body.String(); got != "Invalid reading ID" {
+			t.Errorf("body = %q, want %q", got, "Invalid reading ID")
+		}
 	})
 }

@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/jwhumphries/readwillbe/internal/cache"
 	"github.com/jwhumphries/readwillbe/internal/config"
@@ -26,7 +24,9 @@ import (
 func mutationRouter(t *testing.T, repo *repository.Repo, user *model.User) (*echo.Echo, *http.Cookie) {
 	t.Helper()
 	token, err := repo.CreateSession(t.Context(), user.ID, mw.SessionDuration)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e := echo.New()
 	e.Pre(mw.MethodOverride())
 	e.Use(mw.UserMiddleware(repo, cache.NewUserCache(time.Minute), config.Config{}))
@@ -91,30 +91,46 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			plan := createTestPlan(t, repo, user, "Plan")
 			e, cookie := mutationRouter(t, repo, user)
 			sess, err := repo.SessionByToken(t.Context(), cookie.Value)
-			require.NoError(t, err)
-			require.NoError(t, repo.SaveSessionDraft(t.Context(), sess.ID, `{"title":"Draft"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := repo.SaveSessionDraft(t.Context(), sess.ID, `{"title":"Draft"}`); err != nil {
+				t.Fatal(err)
+			}
 
 			rec := serve(e, cookie, tt.method, tt.target(plan), tt.form, tt.htmx)
 
 			if tt.htmx {
-				assert.Equal(t, http.StatusOK, rec.Code)
-				assert.Equal(t, "/plans", rec.Header().Get("HX-Location"))
-				assert.Empty(t, rec.Header().Get(echo.HeaderLocation))
+				assertStatus(t, rec, http.StatusOK)
+				if got := rec.Header().Get("HX-Location"); got != "/plans" {
+					t.Errorf("HX-Location = %q, want %q", got, "/plans")
+				}
+				if got := rec.Header().Get(echo.HeaderLocation); got != "" {
+					t.Errorf("Location = %q, want empty", got)
+				}
 			} else {
-				assert.Equal(t, http.StatusSeeOther, rec.Code)
-				assert.Equal(t, "/plans", rec.Header().Get(echo.HeaderLocation))
-				assert.Empty(t, rec.Header().Get("HX-Location"))
+				assertStatus(t, rec, http.StatusSeeOther)
+				if got := rec.Header().Get(echo.HeaderLocation); got != "/plans" {
+					t.Errorf("Location = %q, want %q", got, "/plans")
+				}
+				if got := rec.Header().Get("HX-Location"); got != "" {
+					t.Errorf("HX-Location = %q, want empty", got)
+				}
 			}
 
 			// The follow-up request must resolve: htmx issues a GET for
 			// HX-Location, and browsers switch to GET after a 303.
 			follow := serve(e, cookie, http.MethodGet, "/plans", nil, tt.htmx)
-			assert.Equal(t, http.StatusOK, follow.Code)
+			assertStatus(t, follow, http.StatusOK)
 
 			if tt.target(plan) == "/plans/draft" {
 				draft, err := repo.SessionDraft(t.Context(), sess.ID)
-				require.NoError(t, err)
-				assert.Empty(t, draft)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if draft != "" {
+					t.Errorf("draft = %q, want empty", draft)
+				}
 			}
 		})
 	}
@@ -128,5 +144,5 @@ func TestDeleteMutations_RedirectTargetHasNoDeleteRoute(t *testing.T) {
 	e, cookie := mutationRouter(t, repo, user)
 
 	rec := serve(e, cookie, http.MethodDelete, "/plans", nil, true)
-	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
+	assertStatus(t, rec, http.StatusMethodNotAllowed)
 }

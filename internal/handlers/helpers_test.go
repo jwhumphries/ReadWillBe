@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 
@@ -9,7 +11,6 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/repository"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/stretchr/testify/require"
 )
 
 // newTestHasher returns a hasher with the cheapest argon2id parameters, so
@@ -21,7 +22,9 @@ func newTestHasher() *auth.Hasher {
 func createTestUser(t *testing.T, repo *repository.Repo, email string, password string) *model.User {
 	t.Helper()
 	hash, err := newTestHasher().Hash(password)
-	require.NoError(t, err)
+	if err != nil {
+		t.Fatalf("Hash: %v", err)
+	}
 
 	user := &model.User{
 		Name:      "Test User",
@@ -30,7 +33,9 @@ func createTestUser(t *testing.T, repo *repository.Repo, email string, password 
 		CreatedAt: time.Now(),
 	}
 
-	require.NoError(t, repo.CreateUser(t.Context(), user))
+	if err := repo.CreateUser(t.Context(), user); err != nil {
+		t.Fatalf("CreateUser(%q): %v", email, err)
+	}
 
 	return user
 }
@@ -43,7 +48,9 @@ func createTestPlan(t *testing.T, repo *repository.Repo, user *model.User, title
 		Status: "active",
 	}
 
-	require.NoError(t, repo.CreatePlan(t.Context(), plan, nil))
+	if err := repo.CreatePlan(t.Context(), plan, nil); err != nil {
+		t.Fatalf("CreatePlan(%q): %v", title, err)
+	}
 
 	return plan
 }
@@ -51,6 +58,24 @@ func createTestPlan(t *testing.T, repo *repository.Repo, user *model.User, title
 func createTestReading(t *testing.T, repo *repository.Repo, plan *model.Plan, content string, date time.Time) *model.Reading {
 	t.Helper()
 	readings := []model.Reading{{Content: content, Date: date, DateType: model.DateTypeDay, Status: model.StatusPending}}
-	require.NoError(t, repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}))
+	if err := repo.EditPlan(t.Context(), plan.ID, repository.PlanEdit{Title: plan.Title, Create: readings}); err != nil {
+		t.Fatalf("EditPlan creating %q: %v", content, err)
+	}
 	return &readings[0]
+}
+
+// assertJSONEq reports an error unless got and want are equivalent JSON.
+func assertJSONEq(t *testing.T, want, got string) {
+	t.Helper()
+	var w, g any
+	if err := json.Unmarshal([]byte(want), &w); err != nil {
+		t.Fatalf("want %q is not JSON: %v", want, err)
+	}
+	if err := json.Unmarshal([]byte(got), &g); err != nil {
+		t.Errorf("got %q is not JSON: %v", got, err)
+		return
+	}
+	if !reflect.DeepEqual(g, w) {
+		t.Errorf("JSON = %s, want %s", got, want)
+	}
 }
