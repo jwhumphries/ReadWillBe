@@ -174,35 +174,38 @@ func SendPushNotification(cfg model.Config, db *gorm.DB, user model.User) {
 	}
 
 	for _, subscription := range user.PushSubscriptions {
-		sub := &webpush.Subscription{
-			Endpoint: subscription.Endpoint,
-			Keys: webpush.Keys{
-				P256dh: subscription.P256DH,
-				Auth:   subscription.Auth,
-			},
-		}
+		sendToSubscription(cfg, db, payloadBytes, subscription)
+	}
+}
 
-		resp, err := webpush.SendNotification(payloadBytes, sub, &webpush.Options{
-			Subscriber:      "mailto:noreply@readwillbe.app",
-			VAPIDPublicKey:  cfg.VAPIDPublicKey,
-			VAPIDPrivateKey: cfg.VAPIDPrivateKey,
-			TTL:             60 * 60 * 24 * 7,
-			Topic:           "daily-reading",
-			Urgency:         webpush.UrgencyNormal,
-		})
+func sendToSubscription(cfg model.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
+	sub := &webpush.Subscription{
+		Endpoint: subscription.Endpoint,
+		Keys: webpush.Keys{
+			P256dh: subscription.P256DH,
+			Auth:   subscription.Auth,
+		},
+	}
 
-		if err != nil {
-			logrus.Errorf("Error sending notification: %v", err)
-			continue
-		}
-		defer func() { _ = resp.Body.Close() }()
+	resp, err := webpush.SendNotification(payload, sub, &webpush.Options{
+		Subscriber:      "mailto:noreply@readwillbe.app",
+		VAPIDPublicKey:  cfg.VAPIDPublicKey,
+		VAPIDPrivateKey: cfg.VAPIDPrivateKey,
+		TTL:             60 * 60 * 24 * 7,
+		Topic:           "daily-reading",
+		Urgency:         webpush.UrgencyNormal,
+	})
+	if err != nil {
+		logrus.Errorf("Error sending notification: %v", err)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
 
-		if resp.StatusCode == 410 {
-			if err := db.Delete(&subscription).Error; err != nil {
-				logrus.Errorf("Error deleting stale subscription: %v", err)
-			} else {
-				logrus.Infof("Deleted stale subscription: %s", subscription.Endpoint)
-			}
+	if resp.StatusCode == 410 {
+		if err := db.Delete(&subscription).Error; err != nil {
+			logrus.Errorf("Error deleting stale subscription: %v", err)
+		} else {
+			logrus.Infof("Deleted stale subscription: %s", subscription.Endpoint)
 		}
 	}
 }
