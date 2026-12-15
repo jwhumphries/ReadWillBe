@@ -167,3 +167,83 @@ func TestDashboardStats(t *testing.T) {
 	mustContain(t, html, `id="dashboard-stats"`, `hx-get="/partials/dashboard-stats"`, `hx-trigger="stats-updated from:body"`)
 	mustNotContain(t, html, "<html")
 }
+
+func testUser() *model.User {
+	return &model.User{Name: "Testy", Email: "t@example.com"}
+}
+
+func TestPlansPage(t *testing.T) {
+	zero := render(t, PlansPage(Page{}, testUser(), nil, nil))
+	mustContain(t, zero, "<title>Plans - ReadWillBe</title>", `<a href="/plans" class="menu-active">`, "No plans yet", `href="/plans/create-manual"`)
+	mustNotContain(t, zero, `id="plans-list"`)
+
+	active := model.Plan{ID: 5, Title: "Psalms", Status: "active", Readings: []model.Reading{
+		{ID: 1, Content: "Ps 1", Status: model.StatusCompleted},
+		{ID: 2, Content: "Ps 2", Status: model.StatusPending, Date: time.Now().AddDate(0, 0, 3)},
+	}}
+	failed := model.Plan{ID: 6, Title: "Broken", Status: "failed", ErrorMessage: "bad CSV"}
+	html := render(t, PlansPage(Page{}, testUser(), []model.Plan{active, failed}, []model.Plan{{ID: 7, Title: "Done", Status: "active"}}))
+	mustContain(t, html,
+		`id="plans-list"`, `id="plan-5"`, `href="/plans/5/edit"`, "50%", `value="50"`,
+		"✓ Completed", "○ Pending",
+		`data-dialog-open="delete_plan_modal_5"`, `<dialog id="delete_plan_modal_5" class="modal"`, `hx-delete="/plans/5"`, `hx-target="body"`,
+		"alert-error", "bad CSV", "Completed Plans", `id="plan-7"`,
+	)
+}
+
+func TestCreatePlanPage(t *testing.T) {
+	zero := render(t, CreatePlanPage(Page{}, testUser(), nil))
+	mustContain(t, zero, "<title>Create Plan - ReadWillBe</title>", `enctype="multipart/form-data"`, `class="file-input w-full"`, `<label class="input flex items-center gap-2 mb-4">`)
+	mustNotContain(t, zero, "alert-error")
+
+	html := render(t, CreatePlanPage(Page{}, testUser(), errors.New("CSV file is required")))
+	mustContain(t, html, "alert-error", "CSV file is required")
+}
+
+func TestEditPlanPage(t *testing.T) {
+	zero := render(t, EditPlanPage(Page{}, testUser(), model.Plan{}, nil))
+	mustContain(t, zero, "<title>Edit Plan - ReadWillBe</title>", `action="/plans/0/edit"`, `data-name="PlanEditor"`, `&#34;buttonText&#34;:&#34;Save Changes&#34;`)
+
+	plan := model.Plan{ID: 3, Title: "Psalms", Readings: []model.Reading{{ID: 8, Content: "Ps 1", DateType: model.DateTypeWeek, Date: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}}}
+	html := render(t, EditPlanPage(Page{}, testUser(), plan, errors.New("plan title is required")))
+	mustContain(t, html, `action="/plans/3/edit"`, `&#34;date&#34;:&#34;2026-W51&#34;`, "alert-error", "plan title is required")
+}
+
+func TestManualPlanPage(t *testing.T) {
+	zero := render(t, ManualPlanPage(Page{}, testUser(), "", nil, nil))
+	mustContain(t, zero, "<title>Create Plan Manually - ReadWillBe</title>", `action="/plans/create-manual"`, `data-props="{&#34;initialTitle&#34;:&#34;&#34;,&#34;initialReadings&#34;:[]}"`)
+	mustNotContain(t, zero, "alert-error")
+
+	html := render(t, ManualPlanPage(Page{}, testUser(), "Psalms", []ManualReading{{ID: "1", Date: "2026-12-20", Content: "Ps 1"}}, errors.New("plan title is required")))
+	mustContain(t, html, `&#34;initialTitle&#34;:&#34;Psalms&#34;`, "alert-error", "plan title is required")
+}
+
+func TestManualPlanForm(t *testing.T) {
+	empty := render(t, ManualPlanForm("", nil, nil))
+	mustContain(t, empty, `id="manual-plan-form"`, "No readings added yet", `data-tip="Add a title and at least one reading"`, `class="hidden fixed z-[9999] card card-sm bg-base-100 shadow-xl"`)
+
+	html := render(t, ManualPlanForm("Psalms", []ManualReading{{ID: "2", Date: "2026-12-20", Content: "Ps 1"}}, nil))
+	mustContain(t, html, `id="reading-2"`, `hx-post="/plans/create-manual"`)
+	mustNotContain(t, html, "No readings added yet")
+
+	edit := render(t, ManualReadingRowEdit(ManualReading{ID: "2", Date: "2026-12-20", Content: "Ps 1"}))
+	mustContain(t, edit, `hx-put="/plans/draft/reading/2"`, `class="input input-sm w-full"`)
+}
+
+func TestCalculateProgress(t *testing.T) {
+	done := model.Reading{Status: model.StatusCompleted}
+	todo := model.Reading{Status: model.StatusPending}
+	for _, tt := range []struct {
+		readings []model.Reading
+		want     int
+	}{
+		{nil, 0},
+		{[]model.Reading{todo}, 0},
+		{[]model.Reading{done, todo, todo}, 33},
+		{[]model.Reading{done}, 100},
+	} {
+		if got := calculateProgress(tt.readings); got != tt.want {
+			t.Errorf("calculateProgress(%d readings) = %d, want %d", len(tt.readings), got, tt.want)
+		}
+	}
+}

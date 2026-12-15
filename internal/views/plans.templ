@@ -7,7 +7,7 @@ import (
 	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
 
-templ PlansList(cfg Page, user *model.User, inProgressPlans []model.Plan, completedPlans []model.Plan) {
+templ PlansPage(cfg Page, user *model.User, inProgressPlans []model.Plan, completedPlans []model.Plan) {
 	@Layout(cfg, user, "Plans - ReadWillBe") {
 		<div>
 			<div class="flex justify-between items-center mb-6">
@@ -183,7 +183,7 @@ templ PlanReadingItem(reading model.Reading) {
 	</li>
 }
 
-templ CreatePlanForm(cfg Page, user *model.User, err error) {
+templ CreatePlanPage(cfg Page, user *model.User, err error) {
 	@Layout(cfg, user, "Create Plan - ReadWillBe") {
 		<div class="max-w-2xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">
@@ -202,13 +202,13 @@ templ CreatePlanForm(cfg Page, user *model.User, err error) {
 					<div class="card-body">
 						<fieldset class="fieldset">
 							<legend class="fieldset-legend">Plan Details</legend>
-							<label class="input input-bordered flex items-center gap-2 mb-4">
+							<label class="input flex items-center gap-2 mb-4">
 								@BookIcon("h-4 w-4 opacity-70")
 								<input type="text" name="title" required placeholder="Plan Title" aria-label="Plan Title" class="grow"/>
 							</label>
 							<div class="space-y-1 w-full max-w-xs">
 								<label for="csv-file" class="text-sm font-medium">Upload CSV File</label>
-								<input type="file" name="csv" accept=".csv" required class="file-input file-input-bordered w-full" id="csv-file"/>
+								<input type="file" name="csv" accept=".csv" required class="file-input w-full" id="csv-file"/>
 								<p class="text-xs opacity-70">CSV format: date, reading content (e.g., "2025-01-15, Read Chapter 1")</p>
 							</div>
 						</fieldset>
@@ -235,7 +235,7 @@ templ CreatePlanFormError(err error) {
 	@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 }
 
-templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
+templ EditPlanPage(cfg Page, user *model.User, plan model.Plan, err error) {
 	@Layout(cfg, user, "Edit Plan - ReadWillBe") {
 		<div class="max-w-4xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">
@@ -255,7 +255,7 @@ templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
 	}
 }
 
-templ ManualPlanCreate(cfg Page, user *model.User, title string, readings []ManualReading, err error) {
+templ ManualPlanPage(cfg Page, user *model.User, title string, readings []ManualReading, err error) {
 	@Layout(cfg, user, "Create Plan Manually - ReadWillBe") {
 		<div class="max-w-4xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">
@@ -293,7 +293,7 @@ templ ManualPlanForm(title string, readings []ManualReading, err error) {
 						name="title"
 						value={ title }
 						placeholder="Enter plan title"
-						class="input input-bordered w-full"
+						class="input w-full"
 					/>
 				</div>
 			</form>
@@ -314,12 +314,12 @@ templ ManualPlanForm(title string, readings []ManualReading, err error) {
 									<button
 										type="button"
 										onclick="toggleCalendar()"
-										class="input input-bordered input-sm w-full text-left"
+										class="input input-sm w-full text-left"
 										id="date-display"
 									>
 										Select date
 									</button>
-									<div id="calendar-dropdown" class="hidden fixed z-[9999] card card-compact bg-base-100 shadow-xl" style="margin-top: 0.25rem;">
+									<div id="calendar-dropdown" class="hidden fixed z-[9999] card card-sm bg-base-100 shadow-xl" style="margin-top: 0.25rem;">
 										<div class="card-body p-4">
 											<calendar-date
 												class="cally"
@@ -352,7 +352,7 @@ templ ManualPlanForm(title string, readings []ManualReading, err error) {
 									form="add-reading-form"
 									placeholder="What to read..."
 									aria-label="Reading content"
-									class="input input-bordered input-sm w-full"
+									class="input input-sm w-full"
 								/>
 							</td>
 							<td>
@@ -461,19 +461,6 @@ templ PlanProgress(readings []model.Reading, planID uint) {
 	</div>
 }
 
-func calculateProgress(readings []model.Reading) int {
-	if len(readings) == 0 {
-		return 0
-	}
-	completed := 0
-	for _, r := range readings {
-		if r.Status == model.StatusCompleted {
-			completed++
-		}
-	}
-	return int((float64(completed) / float64(len(readings))) * 100)
-}
-
 templ ManualReadingRowEdit(reading ManualReading) {
 	<tr class="reading-row bg-base-300" id={ "reading-" + reading.ID }>
 		<td>
@@ -483,7 +470,7 @@ templ ManualReadingRowEdit(reading ManualReading) {
 				value={ reading.Date }
 				form={ "edit-form-" + reading.ID }
 				aria-label="Reading date"
-				class="input input-bordered input-sm w-full"
+				class="input input-sm w-full"
 			/>
 		</td>
 		<td>
@@ -493,7 +480,7 @@ templ ManualReadingRowEdit(reading ManualReading) {
 				value={ reading.Content }
 				form={ "edit-form-" + reading.ID }
 				aria-label="Reading content"
-				class="input input-bordered input-sm w-full"
+				class="input input-sm w-full"
 			/>
 		</td>
 		<td>

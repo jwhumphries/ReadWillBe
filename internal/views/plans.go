@@ -45,3 +45,17 @@ func formatDateForReact(date time.Time, dateType model.DateType) string {
 		return date.Format("2006-01-02")
 	}
 }
+
+// calculateProgress is the percentage of readings completed.
+func calculateProgress(readings []model.Reading) int {
+	if len(readings) == 0 {
+		return 0
+	}
+	completed := 0
+	for _, r := range readings {
+		if r.Status == model.StatusCompleted {
+			completed++
+		}
+	}
+	return int((float64(completed) / float64(len(readings))) * 100)
+}
