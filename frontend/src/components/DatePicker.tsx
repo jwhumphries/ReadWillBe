@@ -37,22 +37,24 @@ function NavChevron({orientation}: ChevronProps) {
 }
 
 // Clickable week number that selects the whole week.
-function WeekNumberButton({week}: WeekNumberProps) {
+function WeekNumberButton({week, ...cellProps}: WeekNumberProps) {
   const selectWeek = use(SelectWeekContext);
   const weekDate = week.days[0]!.date;
   return (
-    <button
-      type="button"
-      onClick={e => {
-        e.preventDefault();
-        e.stopPropagation();
-        selectWeek(weekDate);
-      }}
-      className="btn btn-ghost btn-xs w-8 h-8 text-xs font-normal opacity-60 hover:opacity-100 hover:bg-primary hover:text-primary-content"
-      title={`Select Week ${getISOWeek(weekDate)}`}
-    >
-      {getISOWeek(weekDate)}
-    </button>
+    <th {...cellProps}>
+      <button
+        type="button"
+        onClick={e => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectWeek(weekDate);
+        }}
+        className="btn btn-ghost btn-xs w-8 h-8 text-xs font-normal opacity-60 hover:opacity-100 hover:bg-primary hover:text-primary-content"
+        title={`Select Week ${getISOWeek(weekDate)}`}
+      >
+        {getISOWeek(weekDate)}
+      </button>
+    </th>
   );
 }
 
