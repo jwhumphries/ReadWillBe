@@ -41,6 +41,11 @@ printf '%s\n' "$NEW_PASSWORD" | readwillbe user set-password me@example.com
 
 This also signs that user out of every session.
 
+**Upgrading from bcrypt:** existing users' passwords were stored as bcrypt
+hashes, which this version does not accept. After deploying it, those users
+cannot sign in until an operator runs `readwillbe user set-password` for each
+of them.
+
 ### Optional: Push Notifications
 
 To enable browser push notifications, generate VAPID keys:
