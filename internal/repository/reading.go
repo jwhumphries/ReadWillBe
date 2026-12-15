@@ -48,14 +48,12 @@ func getEndOfMonth(t time.Time) time.Time {
 	return getEndOfDay(time.Date(y, m+1, 0, 0, 0, 0, 0, t.Location()))
 }
 
+// joinLivePlans joins each reading to its plan, skipping deleted plans.
+const joinLivePlans = "JOIN plans ON plans.id = readings.plan_id AND plans.deleted_at IS NULL"
+
 // userPlanIDs selects the IDs of userID's plans that are not deleted.
 func (r *Repo) userPlanIDs(tx *gorm.DB, userID uint) *gorm.DB {
 	return tx.Model(&model.Plan{}).Select("id").Where("user_id = ?", userID)
-}
-
-// allUserPlanIDs selects the IDs of all of userID's plans, deleted or not.
-func (r *Repo) allUserPlanIDs(tx *gorm.DB, userID uint) *gorm.DB {
-	return tx.Table("plans").Select("id").Where("user_id = ?", userID)
 }
 
 // DashboardReadings returns userID's unfinished readings that are due by the
@@ -91,7 +89,7 @@ func activeToday(tx, q *gorm.DB, userID uint) *gorm.DB {
 	startWeek, endWeek := getStartOfWeek(now), getEndOfWeek(now)
 	startMonth, endMonth := getStartOfMonth(now), getEndOfMonth(now)
 
-	return q.Joins("JOIN plans ON plans.id = readings.plan_id").
+	return q.Joins(joinLivePlans).
 		Where("plans.user_id = ? AND readings.status != ?", userID, model.StatusCompleted).
 		Where(
 			tx.Where("readings.date_type = ? AND readings.date >= ? AND readings.date <= ?", model.DateTypeDay, startDay, endDay).
@@ -131,7 +129,7 @@ func (r *Repo) UnfinishedReadings(ctx context.Context, userID uint) ([]model.Rea
 	tx := r.db.WithContext(ctx)
 	var readings []model.Reading
 	err := tx.Preload("Plan").
-		Where("plan_id IN (?)", r.allUserPlanIDs(tx, userID)).
+		Where("plan_id IN (?)", r.userPlanIDs(tx, userID)).
 		Where("status != ?", model.StatusCompleted).
 		Find(&readings).Error
 	if err != nil {
@@ -146,7 +144,7 @@ func (r *Repo) CompletedReadings(ctx context.Context, userID uint) ([]model.Read
 	tx := r.db.WithContext(ctx)
 	var readings []model.Reading
 	err := tx.Preload("Plan").
-		Where("plan_id IN (?) AND status = ?", r.allUserPlanIDs(tx, userID), model.StatusCompleted).
+		Where("plan_id IN (?) AND status = ?", r.userPlanIDs(tx, userID), model.StatusCompleted).
 		Order("completed_at DESC").
 		Find(&readings).Error
 	if err != nil {
@@ -159,7 +157,7 @@ func (r *Repo) CompletedReadings(ctx context.Context, userID uint) ([]model.Read
 func (r *Repo) completedBetween(ctx context.Context, userID uint, start, end time.Time) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).Model(&model.Reading{}).
-		Joins("JOIN plans ON plans.id = readings.plan_id").
+		Joins(joinLivePlans).
 		Where("plans.user_id = ? AND readings.status = ?", userID, model.StatusCompleted).
 		Where("readings.completed_at >= ? AND readings.completed_at <= ?", start, end).
 		Count(&count).Error
@@ -186,7 +184,7 @@ func (r *Repo) MonthlyCompletedCount(ctx context.Context, userID uint) (int64, e
 func (r *Repo) updateUserReading(ctx context.Context, userID, readingID uint, updates map[string]any) error {
 	tx := r.db.WithContext(ctx)
 	res := tx.Model(&model.Reading{}).
-		Where("id = ? AND plan_id IN (?)", readingID, r.allUserPlanIDs(tx, userID)).
+		Where("id = ? AND plan_id IN (?)", readingID, r.userPlanIDs(tx, userID)).
 		Updates(updates)
 	if res.Error != nil {
 		return fmt.Errorf("update reading: %w", res.Error)

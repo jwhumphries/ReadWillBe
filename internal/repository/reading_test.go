@@ -169,3 +169,46 @@ func TestDateHelpers(t *testing.T) {
 	endMonth := getEndOfMonth(fixedDate)
 	assert.Equal(t, time.Date(2024, 1, 31, 23, 59, 59, 999999999, time.UTC), endMonth)
 }
+
+// A deleted plan's readings must drop out of every reading query, not only
+// the dashboard, or notifications name a plan the user no longer has.
+func TestReadingsOfDeletedPlansAreExcluded(t *testing.T) {
+	repo := testRepo(t)
+	ctx := t.Context()
+	user := createUser(t, repo, "reader@example.com")
+	plan := createPlan(t, repo, user, "Deleted")
+	pending := createReading(t, repo, plan, "Pending", time.Now())
+	done := createReading(t, repo, plan, "Done", time.Now())
+	require.NoError(t, repo.CompleteReading(ctx, user.ID, done.ID))
+	require.NoError(t, repo.DeletePlan(ctx, user.ID, plan.ID))
+
+	dashboard, err := repo.DashboardReadings(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Empty(t, dashboard)
+
+	active, err := repo.ActiveReadings(ctx, user.ID, 0)
+	require.NoError(t, err)
+	assert.Empty(t, active)
+
+	activeCount, err := repo.ActiveReadingsCount(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Zero(t, activeCount)
+
+	unfinished, err := repo.UnfinishedReadings(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Empty(t, unfinished)
+
+	completed, err := repo.CompletedReadings(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Empty(t, completed, "history leaves out deleted plans")
+
+	weekly, err := repo.WeeklyCompletedCount(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Zero(t, weekly)
+
+	monthly, err := repo.MonthlyCompletedCount(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Zero(t, monthly)
+
+	assert.ErrorIs(t, repo.CompleteReading(ctx, user.ID, pending.ID), ErrNotFound)
+}
