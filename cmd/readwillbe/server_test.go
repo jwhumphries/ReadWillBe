@@ -7,14 +7,16 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
+	"github.com/labstack/echo/v5"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/handlers"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
 )
 
 func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {
@@ -30,8 +32,17 @@ func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {
 	}
 }
 
+func newTestServer(t *testing.T, api *handlers.API) *echo.Echo {
+	t.Helper()
+	e, err := newServer(api, fstest.MapFS{"assets/app.js": {Data: []byte("app")}})
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+	return e
+}
+
 func TestNewServer_RouteTable(t *testing.T) {
-	e := newServer(newTestAPI(t, config.Config{AllowSignup: true}))
+	e := newTestServer(t, newTestAPI(t, config.Config{AllowSignup: true}))
 
 	var got []string
 	for _, r := range e.Router().Routes() {
@@ -64,8 +75,9 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"GET /plans/draft/reading/:id",
 		"GET /plans/draft/reading/:id/edit",
 		"GET /serviceWorker.js",
-		"GET /static",
-		"GET /static/*",
+		"GET /static/assets/*",
+		"HEAD /serviceWorker.js",
+		"HEAD /static/assets/*",
 		"POST /account/settings",
 		"POST /account/test-email",
 		"POST /api/push/subscribe",
@@ -90,7 +102,7 @@ func TestNewServer_RouteTable(t *testing.T) {
 }
 
 func TestNewServer_SignUpRoutesFollowConfig(t *testing.T) {
-	e := newServer(newTestAPI(t, config.Config{AllowSignup: false}))
+	e := newTestServer(t, newTestAPI(t, config.Config{AllowSignup: false}))
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/sign-up", nil)
 	rec := httptest.NewRecorder()
@@ -99,11 +111,25 @@ func TestNewServer_SignUpRoutesFollowConfig(t *testing.T) {
 }
 
 func TestNewServer_UnauthenticatedDashboardRedirects(t *testing.T) {
-	e := newServer(newTestAPI(t, config.Config{}))
+	e := newTestServer(t, newTestAPI(t, config.Config{}))
 
 	req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/auth/sign-in", rec.Header().Get("Location"))
+}
+
+func TestNewServer_ServesBuiltAssetsAndServiceWorker(t *testing.T) {
+	e := newTestServer(t, newTestAPI(t, config.Config{}))
+
+	for path, want := range map[string]string{
+		"/static/assets/app.js": "public, max-age=31536000, immutable",
+		"/serviceWorker.js":     "no-cache",
+	} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Equal(t, want, rec.Header().Get("Cache-Control"), path)
+	}
 }

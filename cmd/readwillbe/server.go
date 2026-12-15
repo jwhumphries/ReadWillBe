@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,14 +19,14 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/handlers"
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
-	"readwillbe/internal/service/push"
-	"readwillbe/static"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/service/push"
+	"github.com/jwhumphries/readwillbe/internal/static"
 )
 
 // csrfLookup is where the CSRF middleware finds the submitted token.
@@ -76,6 +77,15 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	userCache := cache.NewUserCache(5 * time.Minute)
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
 
+	assets, err := static.Tags(static.Entries()...)
+	if err != nil {
+		return fmt.Errorf("frontend assets: %w", err)
+	}
+	dist, err := static.Dist()
+	if err != nil {
+		return fmt.Errorf("opening embedded frontend: %w", err)
+	}
+
 	api := &handlers.API{
 		Logger:    logger,
 		Config:    cfg,
@@ -84,29 +94,36 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		UserCache: userCache,
 		Hasher:    auth.NewDefaultHasher(),
 		Jobs:      handlers.NewJobs(ctx, &jobs),
+		Assets:    assets,
+	}
+	e, err := newServer(api, dist)
+	if err != nil {
+		return err
 	}
 
-	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, newServer(api))
+	return echo.StartConfig{
+		Address:         cfg.Port,
+		GracefulTimeout: 10 * time.Second,
+		ListenerAddrFunc: func(net.Addr) {
+			static.Ready(ctx, logger, cfg.DevReloadURL)
+		},
+	}.Start(ctx, e)
 }
 
-// newServer builds Echo with its middleware and the one route table.
-func newServer(api *handlers.API) *echo.Echo {
+// newServer builds Echo with its middleware and the one route table. dist
+// is the Vite build; it has no side effects, so tests build it too.
+func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 	cfg := api.Config
 	e := echo.New()
 	e.Logger = api.Logger
 
-	if m := staticCacheMiddleware(); m != nil {
-		e.Use(m)
+	assets, err := static.AssetHandler(dist)
+	if err != nil {
+		return nil, fmt.Errorf("frontend assets: %w", err)
 	}
-
-	e.StaticFS("/static", static.FS)
-	e.GET("/serviceWorker.js", func(c *echo.Context) error {
-		data, readErr := fs.ReadFile(static.FS, "serviceWorker.js")
-		if readErr != nil {
-			return readErr
-		}
-		return c.Blob(http.StatusOK, "application/javascript", data)
-	})
+	getOrHead := []string{http.MethodGet, http.MethodHead}
+	e.Match(getOrHead, static.Base+"assets/*", echo.WrapHandler(assets))
+	e.Match(getOrHead, "/serviceWorker.js", echo.WrapHandler(static.ServiceWorkerHandler()))
 
 	e.HTTPErrorHandler = api.ErrorHandler
 
@@ -126,11 +143,11 @@ func newServer(api *handlers.API) *echo.Echo {
 		ContentTypeNosniff:    "nosniff",
 		XFrameOptions:         "DENY",
 		HSTSMaxAge:            31536000,
-		ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'",
+		ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'",
 		ReferrerPolicy:        "strict-origin-when-cross-origin",
 	}))
-	if m := compressionMiddleware(); m != nil {
-		e.Use(m)
+	if !static.Dev {
+		e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: 5, MinLength: 1400}))
 	}
 
 	e.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
@@ -218,7 +235,7 @@ func newServer(api *handlers.API) *echo.Echo {
 	e.POST("/reading/:id/uncomplete", api.UncompleteReading, generalRateLimiter)
 	e.POST("/reading/:id/update", api.UpdateReading, generalRateLimiter)
 
-	return e
+	return e, nil
 }
 
 // purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.

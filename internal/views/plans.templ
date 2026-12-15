@@ -4,13 +4,12 @@ import (
 	"fmt"
 	"time"
 
-	"readwillbe/internal/config"
 
-	"readwillbe/internal/model"
-	"readwillbe/internal/views/components"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
 
-templ PlansList(cfg config.Config, user *model.User, inProgressPlans []model.Plan, completedPlans []model.Plan) {
+templ PlansList(cfg Page, user *model.User, inProgressPlans []model.Plan, completedPlans []model.Plan) {
 	@Layout(cfg, user, "Plans - ReadWillBe") {
 		<div>
 			<div class="flex justify-between items-center mb-6">
@@ -193,7 +192,7 @@ templ PlanReadingItem(reading model.Reading) {
 	</li>
 }
 
-templ CreatePlanForm(cfg config.Config, user *model.User, err error) {
+templ CreatePlanForm(cfg Page, user *model.User, err error) {
 	@Layout(cfg, user, "Create Plan - ReadWillBe") {
 		<div class="max-w-2xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">
@@ -245,7 +244,7 @@ templ CreatePlanFormError(err error) {
 	@components.AlertError(err.Error())
 }
 
-templ EditPlan(cfg config.Config, user *model.User, plan model.Plan, err error) {
+templ EditPlan(cfg Page, user *model.User, plan model.Plan, err error) {
 	@Layout(cfg, user, "Edit Plan - ReadWillBe") {
 		<div class="max-w-4xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">
@@ -297,7 +296,7 @@ func formatDateForReact(date time.Time, dateType model.DateType) string {
 	}
 }
 
-templ ManualPlanCreate(cfg config.Config, user *model.User, title string, readings []ManualReading, err error) {
+templ ManualPlanCreate(cfg Page, user *model.User, title string, readings []ManualReading, err error) {
 	@Layout(cfg, user, "Create Plan Manually - ReadWillBe") {
 		<div class="max-w-4xl mx-auto">
 			<div class="flex items-center gap-4 mb-6">

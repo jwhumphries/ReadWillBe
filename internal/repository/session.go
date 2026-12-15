@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // CreateSession stores a session for userID lasting duration and returns the

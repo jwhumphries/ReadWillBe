@@ -1,8 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Cardo:ital,wght@0,400;0,700;1,400&display=swap');
 @import 'tailwindcss';
 @plugin "@tailwindcss/typography";
+/* Tailwind does not see templ files outside the Vite root on its own. */
 @source '../../internal/**/*.templ';
-@source '../../static/push-setup.js';
+
+/* Islands lay out as their content, like the divs they replaced. */
+react-island {
+  display: contents;
+}
 
 /* ============================================================================
    FLUID TYPOGRAPHY TOKENS

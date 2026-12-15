@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"os"
 
+	// The release image has no zoneinfo; TZ and the tz setting need it.
+	_ "time/tzdata"
+
 	"github.com/spf13/afero"
 )
 

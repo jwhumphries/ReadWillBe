@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 func subscriptionEndpoints(t *testing.T, repo *Repo, clock string) map[uint][]string {

@@ -58,41 +58,38 @@ Set `READWILLBE_VAPID_PUBLIC_KEY`, `READWILLBE_VAPID_PRIVATE_KEY` and `READWILLB
 
 ## Development
 
-This project uses [just](https://just.systems/) for development workflows. The pipeline is managed by [Dagger](https://dagger.io/) 🗡️.
+This project uses [Task](https://taskfile.dev/) for development workflows. Every check, build and release runs through the shared [app-base](https://github.com/jwhumphries/app-base) [Dagger](https://dagger.io/) module, pinned in `dagger.json`.
 
 ### Quick Start
 
 ```bash
-# Start development environment (Docker + Hot Reload) at http://localhost:7331
-just dev
+# Start the dev stack (Vite HMR + air) at http://localhost:8080
+task dev
 ```
 
-To stop the dev environment, press `Ctrl+C` in the terminal running `just dev`.
+`task dev:logs` follows the logs and `task dev:stop` stops the stack.
 
-### Available Recipes
+### Available Tasks
 
-Run `just --list` to see the full set. Highlights:
+Run `task --list` to see the full set. Highlights:
 
-| Command             | Description                                                                       |
-| ------------------- | --------------------------------------------------------------------------------- |
-| `just dev`          | Starts the dev environment with hot-reload at http://localhost:7331               |
-| `just check`        | Runs lint + typecheck + test + prettier-check + eslint-check in parallel (Dagger) |
-| `just lint`         | Runs Go and JS linters (`just lint-go` + `just lint-js`)                          |
-| `just test`         | Runs Go tests using Dagger                                                        |
-| `just typecheck`    | Runs TypeScript type checking using Dagger                                        |
-| `just build`        | Builds the production Docker image (gated on `just check`)                        |
-| `just build-assets` | Compiles CSS (Tailwind) and React/TypeScript                                      |
-| `just clean`        | Removes generated files and `node_modules`                                        |
-| `just fmt`          | Formats Go files (goimports)                                                      |
-| `just templ-fmt`    | Formats Templ files                                                               |
-| `just format`       | Formats JS/TS/JSON/CSS with Prettier                                              |
-| `just format-check` | Verifies Prettier formatting (read-only)                                          |
+| Command         | Description                                                            |
+| --------------- | ---------------------------------------------------------------------- |
+| `task dev`      | Starts the dev stack with hot reload at http://localhost:8080          |
+| `task check`    | Go lint and tests, frontend lint, typecheck, format check and tests    |
+| `task lint`     | golangci-lint and ESLint                                               |
+| `task test`     | Go and frontend tests                                                  |
+| `task fmt`      | Formats Go, templ and frontend code in place                           |
+| `task generate` | Generates templ code and builds the frontend into internal/static/dist |
+| `task build`    | Builds `bin/readwillbe` with the frontend embedded                     |
+| `task release`  | Builds the release image and loads it into Docker                      |
+| `task setup`    | Installs the pre-push hook that attests `task check`                   |
 
 For architecture details and conventions, see [AGENTS.md](AGENTS.md).
 
 ### Verifying the Build
 
-As shown above, the development environment features hot-reloading. To build a copy of the release image locally (minimized for production with no reloading), run `just build`.
+As shown above, the development environment features hot-reloading. To build a copy of the release image locally (minimized for production with no reloading), run `task release`, which loads it into Docker as `readwillbe:<version>`.
 
 Then run:
 
@@ -100,5 +97,5 @@ Then run:
 docker run -p 8080:8080 \
 -e READWILLBE_DB_PATH="/tmp/readwillbe.db" \
 -e READWILLBE_LOG_LEVEL=debug \
-readwillbe:latest
+readwillbe:<version>
 ```

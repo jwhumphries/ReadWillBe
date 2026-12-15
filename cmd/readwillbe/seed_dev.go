@@ -13,10 +13,10 @@ import (
 
 	"github.com/spf13/afero"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
-	csvservice "readwillbe/internal/service/csv"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	csvservice "github.com/jwhumphries/readwillbe/internal/service/csv"
 )
 
 func seedDatabase(ctx context.Context, logger *slog.Logger, repo *repository.Repo, fs afero.Fs) error {

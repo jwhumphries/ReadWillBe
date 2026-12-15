@@ -7,7 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // SubscriptionCount counts userID's push subscriptions.

@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 
-	"readwillbe/version"
+	"github.com/jwhumphries/readwillbe/version"
 
 	"github.com/spf13/cobra"
 )

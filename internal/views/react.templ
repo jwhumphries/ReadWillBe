@@ -2,13 +2,14 @@ package views
 
 import "encoding/json"
 
-// React renders a mount point for a React component.
-// The component will be automatically mounted by the React registry on DOMContentLoaded.
+// React renders a <react-island> element, which mounts the named island
+// from frontend/src/islands/registry.ts whenever the browser inserts it,
+// including after htmx swaps.
 templ React(componentName string, props interface{}) {
-	<div
-		data-react-component={ componentName }
+	<react-island
+		data-name={ componentName }
 		data-props={ jsonProps(props) }
-	></div>
+	></react-island>
 }
 
 // jsonProps converts props to JSON, handling nil as empty object

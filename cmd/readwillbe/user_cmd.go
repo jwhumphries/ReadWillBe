@@ -12,10 +12,10 @@ import (
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/config"
-	"readwillbe/internal/handlers"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 func newUserCmd(fsys afero.Fs, cfgFile *string) *cobra.Command {

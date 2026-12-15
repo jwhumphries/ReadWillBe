@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 type cachedUser struct {

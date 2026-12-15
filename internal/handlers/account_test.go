@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"readwillbe/internal/cache"
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"

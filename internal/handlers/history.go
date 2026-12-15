@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/views"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/views"
 
 	"github.com/labstack/echo/v5"
 )
@@ -22,5 +22,5 @@ func (a *API) HistoryHandler(c *echo.Context) error {
 		return fmt.Errorf("loading history: %w", err)
 	}
 
-	return render(c, 200, views.History(a.Config, &user, readings))
+	return render(c, 200, views.History(a.page(), &user, readings))
 }

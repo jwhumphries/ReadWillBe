@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/afero"
 
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 func seedDatabase(_ context.Context, _ *slog.Logger, _ *repository.Repo, _ afero.Fs) error {

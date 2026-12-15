@@ -11,9 +11,9 @@ import (
 	"net/http"
 	"time"
 
-	"readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/config"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 
 	mail "github.com/wneessen/go-mail"
 )

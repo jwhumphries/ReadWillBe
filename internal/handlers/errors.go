@@ -8,7 +8,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 // isHTMX reports whether htmx sent the request and wants a fragment.
