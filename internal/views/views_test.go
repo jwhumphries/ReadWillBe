@@ -1,6 +1,7 @@
 package views
 
 import (
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -122,4 +123,24 @@ func TestLayoutSignedOut(t *testing.T) {
 
 	mustContain(t, html, "<!doctype html>", `<main class="flex-1 flex flex-col">`)
 	mustNotContain(t, html, "drawer", "<script")
+}
+
+func TestSignInPage(t *testing.T) {
+	zero := render(t, SignInPage(Page{}, "", nil))
+	mustContain(t, zero, "<title>Sign In - ReadWillBe</title>", `<input type="hidden" name="_csrf" value="">`, `class="input w-full"`, `data-name="PasswordInput"`)
+	mustNotContain(t, zero, "alert-error", "/auth/sign-up")
+
+	page := Page{}
+	page.AllowSignup = true
+	html := render(t, SignInPage(page, "tok", errors.New("invalid email or password")))
+	mustContain(t, html, `value="tok"`, "alert-error", "invalid email or password", `href="/auth/sign-up"`)
+}
+
+func TestSignUpPage(t *testing.T) {
+	zero := render(t, SignUpPage(Page{}, "", nil))
+	mustContain(t, zero, "<title>Sign Up - ReadWillBe</title>", `id="signup-name"`, `data-name="PasswordInput"`, `href="/auth/sign-in"`)
+	mustNotContain(t, zero, "alert-error")
+
+	html := render(t, SignUpPage(Page{}, "tok", errors.New("email already registered")))
+	mustContain(t, html, `value="tok"`, "alert-error", "email already registered")
 }
