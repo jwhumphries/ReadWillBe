@@ -6,10 +6,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
-	"readwillbe/internal/views"
-	"readwillbe/internal/views/partials"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/views"
+	"github.com/jwhumphries/readwillbe/internal/views/partials"
 )
 
 // DashboardHandler renders the dashboard of active and overdue readings.

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/config"
 
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"

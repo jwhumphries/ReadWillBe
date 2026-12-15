@@ -239,7 +239,7 @@ func (m *Readwillbe) BuildBinary(source *dagger.Directory, version string) *dagg
 		WithMountedCache("/go-mod-cache", dag.CacheVolume("go-mod-cache")).
 		WithExec([]string{
 			"go", "build",
-			"-ldflags", "-X readwillbe/version.Version=" + version,
+			"-ldflags", "-X github.com/jwhumphries/readwillbe/version.Version=" + version,
 			"-o", "/readwillbe",
 			"./cmd/readwillbe/",
 		})

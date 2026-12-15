@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // Limits applied to incoming CSV files.

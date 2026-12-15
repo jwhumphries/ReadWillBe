@@ -1,4 +1,4 @@
-module readwillbe
+module github.com/jwhumphries/readwillbe
 
 go 1.27.0
 

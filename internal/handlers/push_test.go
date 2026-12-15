@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 func newPushTestServer(t *testing.T, repo *repository.Repo, user *model.User) *echo.Echo {

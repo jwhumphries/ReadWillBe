@@ -6,8 +6,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/views"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/views"
 )
 
 // NotificationCount renders the notification bell with the active reading count.

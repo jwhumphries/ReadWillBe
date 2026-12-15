@@ -7,9 +7,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"readwillbe/internal/handlers"
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 func TestSetPassword(t *testing.T) {

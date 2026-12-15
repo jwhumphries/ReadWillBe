@@ -9,10 +9,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 // UserMiddleware returns Echo middleware that resolves the session cookie to a

@@ -13,7 +13,7 @@ import (
 	"github.com/ncruces/go-sqlite3/gormlite"
 	"gorm.io/gorm"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // ErrNotFound is returned when a requested row does not exist.

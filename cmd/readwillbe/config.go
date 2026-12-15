@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 
-	"readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/config"
 )
 
 func newConfigCmd(fsys afero.Fs, cfgFile *string) *cobra.Command {

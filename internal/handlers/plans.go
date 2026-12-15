@@ -12,11 +12,11 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/spf13/afero"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
-	csvservice "readwillbe/internal/service/csv"
-	"readwillbe/internal/views"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	csvservice "github.com/jwhumphries/readwillbe/internal/service/csv"
+	"github.com/jwhumphries/readwillbe/internal/views"
 )
 
 // Upload and field limits for plans.

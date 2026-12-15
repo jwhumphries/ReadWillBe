@@ -11,10 +11,10 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"readwillbe/internal/config"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
-	"readwillbe/internal/service/email"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/service/email"
 )
 
 const (

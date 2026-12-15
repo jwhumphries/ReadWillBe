@@ -7,8 +7,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 // MaxContentLength is defined in plans.go

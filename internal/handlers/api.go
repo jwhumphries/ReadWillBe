@@ -5,10 +5,10 @@ import (
 
 	"github.com/spf13/afero"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
 // API holds the dependencies shared by the handlers. Build it as a literal.

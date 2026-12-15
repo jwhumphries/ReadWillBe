@@ -9,10 +9,10 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
-	emailservice "readwillbe/internal/service/email"
-	"readwillbe/internal/views"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	emailservice "github.com/jwhumphries/readwillbe/internal/service/email"
+	"github.com/jwhumphries/readwillbe/internal/views"
 )
 
 var timeFormatRegex = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)

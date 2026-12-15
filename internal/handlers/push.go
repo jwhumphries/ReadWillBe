@@ -9,8 +9,8 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // MaxSubscriptionsPerUser caps the push subscriptions one user may hold.

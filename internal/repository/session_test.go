@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 func TestSessionLifecycle(t *testing.T) {

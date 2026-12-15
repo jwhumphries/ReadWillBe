@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"html/template"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 const dailyDigestHTMLTemplate = `<!DOCTYPE html>

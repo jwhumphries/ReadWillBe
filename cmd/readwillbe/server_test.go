@@ -12,9 +12,9 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/handlers"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
 )
 
 func newTestAPI(t *testing.T, cfg config.Config) *handlers.API {

@@ -18,14 +18,14 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
 
-	"readwillbe/internal/auth"
-	"readwillbe/internal/cache"
-	"readwillbe/internal/config"
-	"readwillbe/internal/handlers"
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/repository"
-	"readwillbe/internal/service/push"
-	"readwillbe/static"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/service/push"
+	"github.com/jwhumphries/readwillbe/static"
 )
 
 // csrfLookup is where the CSRF middleware finds the submitted token.

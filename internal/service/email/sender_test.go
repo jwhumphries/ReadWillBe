@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/config"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

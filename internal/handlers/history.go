@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/views"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/views"
 
 	"github.com/labstack/echo/v5"
 )

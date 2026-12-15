@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 func TestParseCSV(t *testing.T) {

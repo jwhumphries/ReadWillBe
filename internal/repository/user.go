@@ -6,7 +6,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 // UserByID returns the user with the given ID, with their plans, or ErrNotFound.
