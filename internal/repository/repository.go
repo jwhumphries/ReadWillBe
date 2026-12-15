@@ -132,8 +132,3 @@ func enableSoftDelete(db *gorm.DB, values ...any) error {
 	}
 	return nil
 }
-
-// DB returns the underlying connection while callers move onto Repo methods.
-func (r *Repo) DB() *gorm.DB {
-	return r.db
-}

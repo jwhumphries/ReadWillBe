@@ -3,6 +3,7 @@ package handlers
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -64,8 +65,11 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
 	}
 
-	var count int64
-	a.Repo.DB().Model(&model.PushSubscription{}).Where("user_id = ?", user.ID).Count(&count)
+	ctx := c.Request().Context()
+	count, err := a.Repo.SubscriptionCount(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("counting push subscriptions: %w", err)
+	}
 	if count >= MaxSubscriptionsPerUser {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
 	}
@@ -77,9 +81,8 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 		Auth:     req.Keys.Auth,
 	}
 
-	result := a.Repo.DB().Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
-	if result.Error != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(result.Error)
+	if err := a.Repo.SaveSubscription(ctx, &subscription); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})
@@ -99,9 +102,8 @@ func (a *API) RemoveSubscription(c *echo.Context) error {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
 	}
 
-	result := a.Repo.DB().Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
-	if result.Error != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(result.Error)
+	if err := a.Repo.RemoveSubscription(c.Request().Context(), user.ID, req.Endpoint); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "unsubscribed"})
@@ -114,9 +116,8 @@ func (a *API) RemoveAllSubscriptions(c *echo.Context) error {
 		return c.NoContent(http.StatusUnauthorized)
 	}
 
-	result := a.Repo.DB().Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
-	if result.Error != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(result.Error)
+	if err := a.Repo.RemoveAllSubscriptions(c.Request().Context(), user.ID); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "all unsubscribed"})

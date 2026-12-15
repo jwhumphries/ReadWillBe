@@ -38,19 +38,16 @@ func setupTestRepo(t *testing.T) *repository.Repo {
 func createUserWithReadingDueToday(t *testing.T, repo *repository.Repo, user *model.User) {
 	t.Helper()
 
-	require.NoError(t, repo.DB().Create(user).Error)
+	require.NoError(t, repo.CreateUser(t.Context(), user))
 
 	plan := &model.Plan{Title: "Plan", UserID: user.ID, Status: "active"}
-	require.NoError(t, repo.DB().Create(plan).Error)
-
-	reading := &model.Reading{
-		PlanID:   plan.ID,
+	reading := model.Reading{
 		Content:  "Genesis 1",
 		Date:     time.Now(),
 		DateType: model.DateTypeDay,
 		Status:   model.StatusPending,
 	}
-	require.NoError(t, repo.DB().Create(reading).Error)
+	require.NoError(t, repo.CreatePlan(t.Context(), plan, []model.Reading{reading}))
 }
 
 func atClock(t *testing.T, hhmm string) time.Time {

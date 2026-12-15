@@ -86,12 +86,7 @@ func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.
 func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, emailService email.Service, pushEnabled bool, now time.Time) {
 	currentTime := now.In(time.Local).Format("15:04")
 
-	var users []model.User
-	err := repo.DB().WithContext(ctx).Preload("PushSubscriptions").
-		Where("(notifications_enabled = ? AND notification_time = ?) OR (email_notifications_enabled = ? AND email_notification_time = ?)",
-			true, currentTime, true, currentTime).
-		Find(&users).Error
-
+	users, err := repo.UsersToNotify(ctx, currentTime)
 	if err != nil {
 		logger.Error("fetching users for notifications", "error", err)
 		return
@@ -113,15 +108,7 @@ func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.C
 			continue
 		}
 
-		var readings []model.Reading
-		db := repo.DB().WithContext(ctx)
-		err := db.Preload("Plan").
-			Where("plan_id IN (?)",
-				db.Table("plans").Select("id").Where("user_id = ?", user.ID),
-			).
-			Where("status != ?", model.StatusCompleted).
-			Find(&readings).Error
-
+		readings, err := repo.UnfinishedReadings(ctx, user.ID)
 		if err != nil {
 			logger.Error("fetching readings for notifications", "userId", user.ID, "error", err)
 			continue
@@ -211,7 +198,7 @@ func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Con
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == 410 {
-		if err := repo.DB().WithContext(ctx).Delete(&subscription).Error; err != nil {
+		if err := repo.DeleteSubscription(ctx, subscription.ID); err != nil {
 			logger.Error("deleting stale subscription", "error", err)
 		} else {
 			logger.Info("deleted stale subscription", "endpoint", subscription.Endpoint)
