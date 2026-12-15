@@ -14,6 +14,7 @@ import (
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/config"
+	"readwillbe/internal/handlers"
 	"readwillbe/internal/repository"
 )
 
@@ -64,8 +65,8 @@ func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) e
 		return fmt.Errorf("reading password from stdin: %w", err)
 	}
 	password := strings.TrimRight(line, "\r\n")
-	if len(password) < MinPasswordLength || len(password) > MaxPasswordLength {
-		return fmt.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)
+	if len(password) < handlers.MinPasswordLength || len(password) > handlers.MaxPasswordLength {
+		return fmt.Errorf("password must be between %d and %d characters", handlers.MinPasswordLength, handlers.MaxPasswordLength)
 	}
 
 	user, err := repository.GetUserByEmail(db, email)

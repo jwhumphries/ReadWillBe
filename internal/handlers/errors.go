@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"encoding/json"
@@ -16,9 +16,9 @@ func isHTMX(c *echo.Context) bool {
 	return h.Get("HX-Request") == "true" && h.Get("HX-Boosted") != "true"
 }
 
-// errorHandler maps errors to responses and logs every 5xx with its cause:
+// ErrorHandler maps errors to responses and logs every 5xx with its cause:
 // JSON under /api, a toast event for htmx, and plain text otherwise.
-func errorHandler(logger *slog.Logger) echo.HTTPErrorHandler {
+func ErrorHandler(logger *slog.Logger) echo.HTTPErrorHandler {
 	return func(c *echo.Context, err error) {
 		code, message := errorStatus(err)
 		req := c.Request()

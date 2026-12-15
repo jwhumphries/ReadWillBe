@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"fmt"
@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 
 	"github.com/labstack/echo/v5"
@@ -25,11 +26,11 @@ func TestCompleteReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", completeReading(db))
+		e.POST("/reading/:id/complete", CompleteReading(db))
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -44,7 +45,7 @@ func TestCompleteReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/complete", completeReading(db))
+		e.POST("/reading/:id/complete", CompleteReading(db))
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -56,11 +57,11 @@ func TestCompleteReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", completeReading(db))
+		e.POST("/reading/:id/complete", CompleteReading(db))
 
 		req := httptest.NewRequest("POST", "/reading/99999/complete", nil)
 		rec := httptest.NewRecorder()
@@ -84,11 +85,11 @@ func TestUncompleteReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/uncomplete", uncompleteReading(db))
+		e.POST("/reading/:id/uncomplete", UncompleteReading(db))
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -103,7 +104,7 @@ func TestUncompleteReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/uncomplete", uncompleteReading(db))
+		e.POST("/reading/:id/uncomplete", UncompleteReading(db))
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -122,11 +123,11 @@ func TestUpdateReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", updateReading(db))
+		e.POST("/reading/:id/update", UpdateReading(db))
 
 		form := url.Values{}
 		form.Set("content", "Genesis 1-3")
@@ -146,11 +147,11 @@ func TestUpdateReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", updateReading(db))
+		e.POST("/reading/:id/update", UpdateReading(db))
 
 		form := url.Values{}
 		form.Set("content", "")
@@ -166,11 +167,11 @@ func TestUpdateReading(t *testing.T) {
 		e := echo.New()
 		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c *echo.Context) error {
-				c.Set(UserKey, *user)
+				c.Set(mw.UserKey, *user)
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", updateReading(db))
+		e.POST("/reading/:id/update", UpdateReading(db))
 
 		form := url.Values{}
 		form.Set("content", "New content")
@@ -184,7 +185,7 @@ func TestUpdateReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/update", updateReading(db))
+		e.POST("/reading/:id/update", UpdateReading(db))
 
 		form := url.Values{}
 		form.Set("content", "New content")

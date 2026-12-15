@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"errors"
@@ -18,6 +18,7 @@ import (
 	"readwillbe/internal/views"
 )
 
+// Field limits for sign-up.
 const (
 	MaxNameLength     = 255
 	MaxEmailLength    = 254
@@ -25,14 +26,16 @@ const (
 	MaxPasswordLength = 128
 )
 
-func signUp(cfg config.Config) echo.HandlerFunc {
+// SignUp renders the sign-up page.
+func SignUp(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		csrf, _ := c.Get("csrf").(string)
 		return render(c, 200, views.SignUpPage(cfg, csrf, nil))
 	}
 }
 
-func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
+// SignUpWithEmailAndPassword creates a user and signs them in.
+func SignUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		name := c.FormValue("name")
 		email := c.FormValue("email")
@@ -88,14 +91,16 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 	}
 }
 
-func signIn(cfg config.Config) echo.HandlerFunc {
+// SignIn renders the sign-in page.
+func SignIn(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		csrf, _ := c.Get("csrf").(string)
 		return render(c, 200, views.SignInPage(cfg, csrf, nil))
 	}
 }
 
-func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
+// SignInWithEmailAndPassword checks the credentials and starts a session.
+func SignInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Hasher) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		email := c.FormValue("email")
 		password := c.FormValue("password")
@@ -138,7 +143,8 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg config.Config, hasher *auth.Has
 	}
 }
 
-func signOut(db *gorm.DB, cfg config.Config) echo.HandlerFunc {
+// SignOut ends the session and clears its cookie.
+func SignOut(db *gorm.DB, cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if cookie, err := c.Request().Cookie(mw.SessionCookieName); err == nil {
 			if err := repository.DeleteSession(db.WithContext(c.Request().Context()), cookie.Value); err != nil {

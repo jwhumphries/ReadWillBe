@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"encoding/base64"
@@ -13,8 +13,10 @@ import (
 	"readwillbe/internal/model"
 )
 
+// MaxSubscriptionsPerUser caps the push subscriptions one user may hold.
 const MaxSubscriptionsPerUser = 10
 
+// PushSubscriptionRequest is the browser's PushSubscription as JSON.
 type PushSubscriptionRequest struct {
 	Endpoint string `json:"endpoint"`
 	Keys     struct {
@@ -47,7 +49,8 @@ func validatePushSubscription(req PushSubscriptionRequest) error {
 	return nil
 }
 
-func saveSubscription(db *gorm.DB) echo.HandlerFunc {
+// SaveSubscription stores a web push subscription for the user.
+func SaveSubscription(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -85,7 +88,8 @@ func saveSubscription(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func removeSubscription(db *gorm.DB) echo.HandlerFunc {
+// RemoveSubscription deletes one web push subscription.
+func RemoveSubscription(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -108,7 +112,8 @@ func removeSubscription(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func removeAllSubscriptions(db *gorm.DB) echo.HandlerFunc {
+// RemoveAllSubscriptions deletes all of the user's web push subscriptions.
+func RemoveAllSubscriptions(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

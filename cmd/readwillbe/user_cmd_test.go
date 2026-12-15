@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"readwillbe/internal/handlers"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -53,7 +54,7 @@ func TestSetPasswordRejects(t *testing.T) {
 		"unknown user": {"nobody@example.com", "new-password-456\n", "no user"},
 		"too short":    {"me@example.com", "short\n", "between"},
 		"empty stdin":  {"me@example.com", "", "between"},
-		"too long":     {"me@example.com", strings.Repeat("a", MaxPasswordLength+1), "between"},
+		"too long":     {"me@example.com", strings.Repeat("a", handlers.MaxPasswordLength+1), "between"},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {

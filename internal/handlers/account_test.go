@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"net/http"
@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"readwillbe/internal/cache"
+	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 
 	"github.com/labstack/echo/v5"
@@ -17,7 +18,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// postSettings submits form values to updateSettings as the given user and
+// postSettings submits form values to UpdateSettings as the given user and
 // returns the reloaded user record.
 func postSettings(t *testing.T, db *gorm.DB, user *model.User, form url.Values) (*httptest.ResponseRecorder, model.User) {
 	t.Helper()
@@ -32,11 +33,11 @@ func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache
 	e := echo.New()
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			c.Set(UserKey, *user)
+			c.Set(mw.UserKey, *user)
 			return next(c)
 		}
 	})
-	e.POST("/account/settings", updateSettings(db, userCache))
+	e.POST("/account/settings", UpdateSettings(db, userCache))
 
 	req := httptest.NewRequest("POST", "/account/settings", strings.NewReader(form.Encode()))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)

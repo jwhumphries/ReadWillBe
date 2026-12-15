@@ -18,6 +18,13 @@ func newTestHasher() *auth.Hasher {
 	return auth.NewHasher(&argon2id.Params{Memory: 64, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32})
 }
 
+func setupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db := openEmptyTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{}, &model.Session{}))
+	return db
+}
+
 func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *model.User {
 	t.Helper()
 	hash, err := newTestHasher().Hash(password)
@@ -34,34 +41,4 @@ func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *m
 	require.NoError(t, err)
 
 	return user
-}
-
-func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *model.Plan {
-	t.Helper()
-	plan := &model.Plan{
-		Title:  title,
-		UserID: user.ID,
-		Status: "active",
-	}
-
-	err := db.Create(plan).Error
-	require.NoError(t, err)
-
-	return plan
-}
-
-func createTestReading(t *testing.T, db *gorm.DB, plan *model.Plan, content string, date time.Time) *model.Reading {
-	t.Helper()
-	reading := &model.Reading{
-		PlanID:   plan.ID,
-		Content:  content,
-		Date:     date,
-		DateType: model.DateTypeDay,
-		Status:   model.StatusPending,
-	}
-
-	err := db.Create(reading).Error
-	require.NoError(t, err)
-
-	return reading
 }

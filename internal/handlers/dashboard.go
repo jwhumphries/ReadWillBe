@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"net/http"
@@ -15,7 +15,8 @@ import (
 	"readwillbe/internal/views/partials"
 )
 
-func dashboardHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// DashboardHandler renders the dashboard of active and overdue readings.
+func DashboardHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -86,8 +87,8 @@ func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
 	return groups
 }
 
-// dashboardStatsPartial returns just the stats section for HTMX updates
-func dashboardStatsPartial(db *gorm.DB) echo.HandlerFunc {
+// DashboardStatsPartial returns just the stats section for HTMX updates
+func DashboardStatsPartial(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"fmt"
@@ -20,7 +20,7 @@ import (
 var timeFormatRegex = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 // Settings sections. Each form on /account posts the section it owns so that
-// updateSettings only touches that group's fields.
+// UpdateSettings only touches that group's fields.
 const (
 	settingsSectionPush  = "push"
 	settingsSectionEmail = "email"
@@ -31,7 +31,8 @@ func isValidEmail(email string) bool {
 	return err == nil
 }
 
-func accountHandler(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
+// AccountHandler renders the account settings page.
+func AccountHandler(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -42,7 +43,8 @@ func accountHandler(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func updateSettings(db *gorm.DB, userCache *cache.UserCache) echo.HandlerFunc {
+// UpdateSettings saves the notification settings of the section the form posts.
+func UpdateSettings(db *gorm.DB, userCache *cache.UserCache) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -102,7 +104,8 @@ func updateSettings(db *gorm.DB, userCache *cache.UserCache) echo.HandlerFunc {
 	}
 }
 
-func sendTestEmailHandler(cfg config.Config) echo.HandlerFunc {
+// SendTestEmailHandler sends a test email to the given address or the user's own.
+func SendTestEmailHandler(cfg config.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		if !cfg.EmailEnabled() {
 			return c.String(http.StatusServiceUnavailable, "Email not configured")

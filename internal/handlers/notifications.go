@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"fmt"
@@ -12,7 +12,8 @@ import (
 	"readwillbe/internal/views"
 )
 
-func notificationCount(db *gorm.DB) echo.HandlerFunc {
+// NotificationCount renders the notification bell with the active reading count.
+func NotificationCount(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -29,7 +30,8 @@ func notificationCount(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func notificationDropdown(db *gorm.DB) echo.HandlerFunc {
+// NotificationDropdown renders the notification dropdown of active readings.
+func NotificationDropdown(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -47,7 +49,8 @@ func notificationDropdown(db *gorm.DB) echo.HandlerFunc {
 
 // JSON API handlers for React components
 
-func apiNotificationCount(db *gorm.DB) echo.HandlerFunc {
+// APINotificationCount returns the active reading count as JSON.
+func APINotificationCount(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -75,7 +78,8 @@ type apiPlan struct {
 	Title string `json:"title"`
 }
 
-func apiNotificationReadings(db *gorm.DB) echo.HandlerFunc {
+// APINotificationReadings returns the active readings as JSON.
+func APINotificationReadings(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

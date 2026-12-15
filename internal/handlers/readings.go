@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"net/http"
@@ -14,7 +14,8 @@ import (
 
 // MaxContentLength is defined in plans.go
 
-func completeReading(db *gorm.DB) echo.HandlerFunc {
+// CompleteReading marks a reading completed.
+func CompleteReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -47,7 +48,8 @@ func completeReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func uncompleteReading(db *gorm.DB) echo.HandlerFunc {
+// UncompleteReading marks a completed reading pending again.
+func UncompleteReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -79,7 +81,8 @@ func uncompleteReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func updateReading(db *gorm.DB) echo.HandlerFunc {
+// UpdateReading changes a reading's content.
+func UpdateReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

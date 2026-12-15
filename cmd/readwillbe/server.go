@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io/fs"
@@ -13,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/a-h/templ"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/spf13/afero"
@@ -23,6 +21,7 @@ import (
 	"readwillbe/internal/auth"
 	"readwillbe/internal/cache"
 	"readwillbe/internal/config"
+	"readwillbe/internal/handlers"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/repository"
 	"readwillbe/internal/service/push"
@@ -34,16 +33,6 @@ import (
 
 // csrfLookup is where the CSRF middleware finds the submitted token.
 const csrfLookup = "form:_csrf,header:X-CSRF-Token"
-
-// render writes into a buffer first, so a render error becomes a clean 500
-// through the error handler instead of a truncated page.
-func render(ctx *echo.Context, status int, t templ.Component) error {
-	var buf bytes.Buffer
-	if err := t.Render(ctx.Request().Context(), &buf); err != nil {
-		return fmt.Errorf("render: %w", err)
-	}
-	return ctx.HTMLBlob(status, buf.Bytes())
-}
 
 func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	cfg, err := config.Load(appFS, cfgFile, cmd.Flags())
@@ -76,7 +65,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 		return c.Blob(http.StatusOK, "application/javascript", data)
 	})
 
-	e.HTTPErrorHandler = errorHandler(logger)
+	e.HTTPErrorHandler = handlers.ErrorHandler(logger)
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.BodyLimit(11 * 1024 * 1024)) // 11MB
@@ -167,7 +156,7 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
 	e.Use(mw.UserMiddleware(db, userCache, cfg))
 
-	e.GET("/", dashboardHandler(cfg, db))
+	e.GET("/", handlers.DashboardHandler(cfg, db))
 	e.GET("/healthz", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
@@ -175,55 +164,55 @@ func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
 	authRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(5))))
 	generalRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(30))))
 
-	e.GET("/auth/sign-in", signIn(cfg))
+	e.GET("/auth/sign-in", handlers.SignIn(cfg))
 	hasher := auth.NewDefaultHasher()
-	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
+	e.POST("/auth/sign-in", handlers.SignInWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
 	if cfg.AllowSignup {
-		e.GET("/auth/sign-up", signUp(cfg))
-		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
+		e.GET("/auth/sign-up", handlers.SignUp(cfg))
+		e.POST("/auth/sign-up", handlers.SignUpWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
 	}
-	e.POST("/auth/sign-out", signOut(db, cfg), generalRateLimiter)
+	e.POST("/auth/sign-out", handlers.SignOut(db, cfg), generalRateLimiter)
 
-	e.GET("/dashboard", dashboardHandler(cfg, db))
-	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
-	e.GET("/history", historyHandler(cfg, db))
-	e.GET("/plans", plansListHandler(cfg, db))
-	e.GET("/plans/create", createPlanForm(cfg, db))
-	e.POST("/plans/create", createPlan(appFS, db), generalRateLimiter)
-	e.GET("/plans/create-manual", manualPlanForm(cfg, db))
-	e.POST("/plans/create-manual", createManualPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/draft/title", updateDraftTitle(db), generalRateLimiter)
-	e.POST("/plans/draft/reading", addDraftReading(db), generalRateLimiter)
-	e.GET("/plans/draft/reading/:id", getDraftReading(db))
-	e.GET("/plans/draft/reading/:id/edit", getDraftReadingEdit(db))
-	e.PUT("/plans/draft/reading/:id", updateDraftReading(db), generalRateLimiter)
-	e.DELETE("/plans/draft/reading/:id", deleteDraftReading(db), generalRateLimiter)
-	e.DELETE("/plans/draft", deleteDraft(db), generalRateLimiter)
-	e.GET("/plans/:id/edit", editPlanForm(cfg, db))
-	e.POST("/plans/:id/edit", editPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/:id/rename", renamePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id", deletePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id/readings/:reading_id", deleteReading(db), generalRateLimiter)
-	e.GET("/account", accountHandler(cfg, db))
-	e.POST("/account/settings", updateSettings(db, userCache), generalRateLimiter)
-	e.POST("/account/test-email", sendTestEmailHandler(cfg), generalRateLimiter)
+	e.GET("/dashboard", handlers.DashboardHandler(cfg, db))
+	e.GET("/partials/dashboard-stats", handlers.DashboardStatsPartial(db))
+	e.GET("/history", handlers.HistoryHandler(cfg, db))
+	e.GET("/plans", handlers.PlansListHandler(cfg, db))
+	e.GET("/plans/create", handlers.CreatePlanForm(cfg, db))
+	e.POST("/plans/create", handlers.CreatePlan(appFS, db), generalRateLimiter)
+	e.GET("/plans/create-manual", handlers.ManualPlanForm(cfg, db))
+	e.POST("/plans/create-manual", handlers.CreateManualPlan(cfg, db), generalRateLimiter)
+	e.POST("/plans/draft/title", handlers.UpdateDraftTitle(db), generalRateLimiter)
+	e.POST("/plans/draft/reading", handlers.AddDraftReading(db), generalRateLimiter)
+	e.GET("/plans/draft/reading/:id", handlers.GetDraftReading(db))
+	e.GET("/plans/draft/reading/:id/edit", handlers.GetDraftReadingEdit(db))
+	e.PUT("/plans/draft/reading/:id", handlers.UpdateDraftReading(db), generalRateLimiter)
+	e.DELETE("/plans/draft/reading/:id", handlers.DeleteDraftReading(db), generalRateLimiter)
+	e.DELETE("/plans/draft", handlers.DeleteDraft(db), generalRateLimiter)
+	e.GET("/plans/:id/edit", handlers.EditPlanForm(cfg, db))
+	e.POST("/plans/:id/edit", handlers.EditPlan(cfg, db), generalRateLimiter)
+	e.POST("/plans/:id/rename", handlers.RenamePlan(db), generalRateLimiter)
+	e.DELETE("/plans/:id", handlers.DeletePlan(db), generalRateLimiter)
+	e.DELETE("/plans/:id/readings/:reading_id", handlers.DeleteReading(db), generalRateLimiter)
+	e.GET("/account", handlers.AccountHandler(cfg, db))
+	e.POST("/account/settings", handlers.UpdateSettings(db, userCache), generalRateLimiter)
+	e.POST("/account/test-email", handlers.SendTestEmailHandler(cfg), generalRateLimiter)
 
-	e.GET("/notifications/count", notificationCount(db))
-	e.GET("/notifications/dropdown", notificationDropdown(db))
+	e.GET("/notifications/count", handlers.NotificationCount(db))
+	e.GET("/notifications/dropdown", handlers.NotificationDropdown(db))
 
 	// JSON API endpoints for React components
-	e.GET("/api/notifications/count", apiNotificationCount(db))
-	e.GET("/api/notifications/readings", apiNotificationReadings(db))
-	e.GET("/api/plans/:id/status", apiPlanStatus(db))
-	e.PUT("/plans/draft", apiSaveDraft(db), generalRateLimiter)
+	e.GET("/api/notifications/count", handlers.APINotificationCount(db))
+	e.GET("/api/notifications/readings", handlers.APINotificationReadings(db))
+	e.GET("/api/plans/:id/status", handlers.APIPlanStatus(db))
+	e.PUT("/plans/draft", handlers.APISaveDraft(db), generalRateLimiter)
 
-	e.POST("/push/subscribe", saveSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe", removeSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe-all", removeAllSubscriptions(db), generalRateLimiter)
+	e.POST("/push/subscribe", handlers.SaveSubscription(db), generalRateLimiter)
+	e.POST("/push/unsubscribe", handlers.RemoveSubscription(db), generalRateLimiter)
+	e.POST("/push/unsubscribe-all", handlers.RemoveAllSubscriptions(db), generalRateLimiter)
 
-	e.POST("/reading/:id/complete", completeReading(db), generalRateLimiter)
-	e.POST("/reading/:id/uncomplete", uncompleteReading(db), generalRateLimiter)
-	e.POST("/reading/:id/update", updateReading(db), generalRateLimiter)
+	e.POST("/reading/:id/complete", handlers.CompleteReading(db), generalRateLimiter)
+	e.POST("/reading/:id/uncomplete", handlers.UncompleteReading(db), generalRateLimiter)
+	e.POST("/reading/:id/update", handlers.UpdateReading(db), generalRateLimiter)
 
 	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, e)
 }

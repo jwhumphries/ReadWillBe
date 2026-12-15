@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"net/http"
@@ -12,7 +12,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func historyHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// HistoryHandler renders the user's completed readings, newest first.
+func HistoryHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {

@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"encoding/json"
@@ -20,13 +20,15 @@ import (
 	"readwillbe/internal/views"
 )
 
+// Upload and field limits for plans.
 const (
 	MaxCSVFileSize   = 10 * 1024 * 1024 // 10MB
 	MaxTitleLength   = 500
 	MaxContentLength = 2000
 )
 
-func plansListHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// PlansListHandler renders the user's plans, split into in progress and completed.
+func PlansListHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -50,7 +52,8 @@ func plansListHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func createPlanForm(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
+// CreatePlanForm renders the CSV plan upload form.
+func CreatePlanForm(cfg config.Config, _ *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -126,7 +129,8 @@ func clearDraftData(c *echo.Context, db *gorm.DB) error {
 	return nil
 }
 
-func manualPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// ManualPlanForm renders the manual plan form with the session's draft.
+func ManualPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -141,7 +145,8 @@ func manualPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func updateDraftTitle(db *gorm.DB) echo.HandlerFunc {
+// UpdateDraftTitle saves the draft plan's title.
+func UpdateDraftTitle(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -167,7 +172,8 @@ func updateDraftTitle(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func addDraftReading(db *gorm.DB) echo.HandlerFunc {
+// AddDraftReading appends a reading to the draft plan.
+func AddDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -204,7 +210,8 @@ func addDraftReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func getDraftReading(db *gorm.DB) echo.HandlerFunc {
+// GetDraftReading renders one draft reading row.
+func GetDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -226,7 +233,8 @@ func getDraftReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func getDraftReadingEdit(db *gorm.DB) echo.HandlerFunc {
+// GetDraftReadingEdit renders one draft reading row in edit mode.
+func GetDraftReadingEdit(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -248,7 +256,8 @@ func getDraftReadingEdit(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func updateDraftReading(db *gorm.DB) echo.HandlerFunc {
+// UpdateDraftReading updates one draft reading.
+func UpdateDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -294,7 +303,8 @@ func updateDraftReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func deleteDraftReading(db *gorm.DB) echo.HandlerFunc {
+// DeleteDraftReading removes one reading from the draft plan.
+func DeleteDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -322,7 +332,8 @@ func deleteDraftReading(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func deleteDraft(db *gorm.DB) echo.HandlerFunc {
+// DeleteDraft clears the draft plan.
+func DeleteDraft(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -336,7 +347,8 @@ func deleteDraft(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// CreateManualPlan creates a plan from the submitted readings.
+func CreateManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -419,7 +431,8 @@ func createManualPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
+// CreatePlan creates a plan from an uploaded CSV, parsed in the background.
+func CreatePlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -546,7 +559,8 @@ func createPlan(fs afero.Fs, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func renamePlan(db *gorm.DB) echo.HandlerFunc {
+// RenamePlan changes a plan's title.
+func RenamePlan(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -583,7 +597,8 @@ func renamePlan(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func deletePlan(db *gorm.DB) echo.HandlerFunc {
+// DeletePlan deletes a plan.
+func DeletePlan(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -608,7 +623,8 @@ func deletePlan(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func editPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// EditPlanForm renders the plan edit form.
+func EditPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -629,7 +645,8 @@ func editPlanForm(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
+// EditPlan saves a plan's title and readings.
+func EditPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -737,8 +754,8 @@ func editPlan(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-// JSON API endpoint for plan status (used by React polling)
-func apiPlanStatus(db *gorm.DB) echo.HandlerFunc {
+// APIPlanStatus returns a plan's status as JSON; React polls it.
+func APIPlanStatus(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -759,8 +776,8 @@ func apiPlanStatus(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-// JSON API endpoint for saving draft (used by React PlanEditor)
-func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
+// APISaveDraft saves the draft plan sent by the React PlanEditor.
+func APISaveDraft(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -821,7 +838,8 @@ func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-func deleteReading(db *gorm.DB) echo.HandlerFunc {
+// DeleteReading deletes one reading from a plan.
+func DeleteReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
