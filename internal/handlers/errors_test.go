@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	mw "readwillbe/internal/middleware"
+	"readwillbe/internal/repository"
 )
 
 var errBoom = errors.New("disk on fire")
@@ -77,6 +80,9 @@ func newErrorTestServer(t *testing.T) (*echo.Echo, *logRecorder) {
 	e.GET("/bad", bad)
 	e.GET("/api/fail", fail)
 	e.GET("/api/bad", bad)
+	conflict := func(_ *echo.Context) error { return fmt.Errorf("saving row: %w", repository.ErrConflict) }
+	e.GET("/conflict", conflict)
+	e.GET("/api/conflict", conflict)
 	return e, hook
 }
 
@@ -184,6 +190,20 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 	})
 }
 
+func TestErrorHandlerMapsConflictTo409(t *testing.T) {
+	e, hook := newErrorTestServer(t)
+
+	rec := serveWithHeaders(e, http.MethodGet, "/api/conflict", nil)
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.JSONEq(t, `{"message":"Conflict"}`, rec.Body.String())
+
+	rec = serveWithHeaders(e, http.MethodGet, "/conflict", map[string]string{"HX-Request": "true"})
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	assert.JSONEq(t, `{"toast":{"message":"Conflict","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+
+	assert.Empty(t, hook.AllEntries())
+}
+
 func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "stats@example.com", "password123")
@@ -206,4 +226,49 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	assert.Contains(t, rec.Header().Get("HX-Trigger"), "Failed to load weekly stats")
 	require.Len(t, hook.AllEntries(), 1)
 	assert.Contains(t, hook.LastEntry().Attrs["error"].(error).Error(), "closed")
+}
+
+func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
+	repo := setupTestRepo(t)
+	user := createTestUser(t, repo, "errors@example.com", "password123")
+	e := newPushTestServer(t, repo, user)
+	api := &API{Repo: repo}
+	e.GET("/api/plans/:id/status", api.APIPlanStatus)
+	e.POST("/plans/draft/title", api.UpdateDraftTitle)
+	e.POST("/reading/:id/complete", api.CompleteReading)
+	e.POST("/plans/draft/reading", api.AddDraftReading)
+
+	t.Run("api errors are JSON messages", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodGet, "/api/plans/999/status", nil)
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.JSONEq(t, `{"message":"plan not found"}`, rec.Body.String())
+
+		rec = postJSON(e, "/api/push/subscribe", `{"endpoint":"http://push.example/a"}`)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.JSONEq(t, `{"message":"endpoint must use HTTPS"}`, rec.Body.String())
+	})
+
+	t.Run("htmx 4xx triggers a toast", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", map[string]string{"HX-Request": "true"})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.JSONEq(t, `{"toast":{"message":"Invalid reading ID","type":"error"}}`, rec.Header().Get("HX-Trigger"))
+
+		req := httptest.NewRequest(http.MethodPost, "/plans/draft/title", strings.NewReader("title=%3Dcmd"))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)
+		req.Header.Set("HX-Request", "true")
+		rec = httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Title cannot start with formula characters")
+
+		rec = serveWithHeaders(e, http.MethodPost, "/plans/draft/reading", map[string]string{"HX-Request": "true"})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Contains(t, rec.Header().Get("HX-Trigger"), "Date and content are required")
+	})
+
+	t.Run("plain request keeps the text message", func(t *testing.T) {
+		rec := serveWithHeaders(e, http.MethodPost, "/reading/abc/complete", nil)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "Invalid reading ID", rec.Body.String())
+	})
 }

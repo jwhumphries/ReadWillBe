@@ -14,7 +14,7 @@ import (
 func (a *API) NotificationCount(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	count, err := a.Repo.ActiveReadingsCount(c.Request().Context(), user.ID)
@@ -30,7 +30,7 @@ func (a *API) NotificationCount(c *echo.Context) error {
 func (a *API) NotificationDropdown(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	readings, err := a.Repo.ActiveReadings(c.Request().Context(), user.ID, 5)
@@ -47,7 +47,7 @@ func (a *API) NotificationDropdown(c *echo.Context) error {
 func (a *API) APINotificationCount(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	count, err := a.Repo.ActiveReadingsCount(c.Request().Context(), user.ID)
@@ -75,7 +75,7 @@ type apiPlan struct {
 func (a *API) APINotificationReadings(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	readings, err := a.Repo.ActiveReadings(c.Request().Context(), user.ID, 10)

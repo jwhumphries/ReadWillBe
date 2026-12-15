@@ -53,16 +53,16 @@ func validatePushSubscription(req PushSubscriptionRequest) error {
 func (a *API) SaveSubscription(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	var req PushSubscriptionRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request")
 	}
 
 	if err := validatePushSubscription(req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 	}
 
 	ctx := c.Request().Context()
@@ -71,7 +71,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 		return fmt.Errorf("counting push subscriptions: %w", err)
 	}
 	if count >= MaxSubscriptionsPerUser {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
+		return echo.NewHTTPError(http.StatusBadRequest, "maximum subscriptions reached")
 	}
 
 	subscription := model.PushSubscription{
@@ -82,7 +82,7 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 	}
 
 	if err := a.Repo.SaveSubscription(ctx, &subscription); err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(err)
+		return fmt.Errorf("saving push subscription: %w", err)
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})
@@ -92,14 +92,14 @@ func (a *API) SaveSubscription(c *echo.Context) error {
 func (a *API) RemoveSubscription(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	var req struct {
 		Endpoint string `json:"endpoint"`
 	}
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request")
 	}
 
 	if err := a.Repo.RemoveSubscription(c.Request().Context(), user.ID, req.Endpoint); err != nil {
@@ -113,7 +113,7 @@ func (a *API) RemoveSubscription(c *echo.Context) error {
 func (a *API) RemoveAllSubscriptions(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	if err := a.Repo.RemoveAllSubscriptions(c.Request().Context(), user.ID); err != nil {

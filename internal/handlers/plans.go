@@ -144,15 +144,15 @@ func (a *API) ManualPlanForm(c *echo.Context) error {
 func (a *API) UpdateDraftTitle(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	title := c.FormValue("title")
 	if len(title) > MaxTitleLength {
-		return c.String(http.StatusBadRequest, fmt.Sprintf("Title exceeds maximum length of %d characters", MaxTitleLength))
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Title exceeds maximum length of %d characters", MaxTitleLength))
 	}
 	if title != "" && csvservice.IsFormulaInjection(title) {
-		return c.String(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
+		return echo.NewHTTPError(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
 	}
 
 	_, readings, err := getDraftData(c, a.Repo)
@@ -169,18 +169,18 @@ func (a *API) UpdateDraftTitle(c *echo.Context) error {
 func (a *API) AddDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	date := c.FormValue("date")
 	content := c.FormValue("content")
 
 	if date == "" || content == "" {
-		return c.NoContent(http.StatusBadRequest)
+		return echo.NewHTTPError(http.StatusBadRequest, "Date and content are required")
 	}
 
 	if len(content) > MaxContentLength {
-		return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 	}
 
 	title, readings, err := getDraftData(c, a.Repo)
@@ -205,7 +205,7 @@ func (a *API) AddDraftReading(c *echo.Context) error {
 func (a *API) GetDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -219,14 +219,14 @@ func (a *API) GetDraftReading(c *echo.Context) error {
 			return render(c, 200, views.ManualReadingRow(r))
 		}
 	}
-	return c.NoContent(http.StatusNotFound)
+	return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 }
 
 // GetDraftReadingEdit renders one draft reading row in edit mode.
 func (a *API) GetDraftReadingEdit(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -240,14 +240,14 @@ func (a *API) GetDraftReadingEdit(c *echo.Context) error {
 			return render(c, 200, views.ManualReadingRowEdit(r))
 		}
 	}
-	return c.NoContent(http.StatusNotFound)
+	return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 }
 
 // UpdateDraftReading updates one draft reading.
 func (a *API) UpdateDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -255,11 +255,11 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 	content := c.FormValue("content")
 
 	if date == "" || content == "" {
-		return c.NoContent(http.StatusBadRequest)
+		return echo.NewHTTPError(http.StatusBadRequest, "Date and content are required")
 	}
 
 	if len(content) > MaxContentLength {
-		return c.String(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Content exceeds maximum length of %d characters", MaxContentLength))
 	}
 
 	title, readings, err := getDraftData(c, a.Repo)
@@ -278,7 +278,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 	}
 
 	if updated == nil {
-		return c.NoContent(http.StatusNotFound)
+		return echo.NewHTTPError(http.StatusNotFound, "Reading not found")
 	}
 
 	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
@@ -292,7 +292,7 @@ func (a *API) UpdateDraftReading(c *echo.Context) error {
 func (a *API) DeleteDraftReading(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id := c.Param("id")
@@ -319,7 +319,7 @@ func (a *API) DeleteDraftReading(c *echo.Context) error {
 func (a *API) DeleteDraft(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	if err := clearDraftData(c, a.Repo); err != nil {
@@ -524,7 +524,7 @@ func (a *API) RenamePlan(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid plan ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid plan ID")
 	}
 
 	ctx := c.Request().Context()
@@ -534,13 +534,13 @@ func (a *API) RenamePlan(c *echo.Context) error {
 
 	newTitle := c.FormValue("title")
 	if newTitle == "" {
-		return c.String(http.StatusBadRequest, "Title is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "Title is required")
 	}
 	if len(newTitle) > MaxTitleLength {
-		return c.String(http.StatusBadRequest, fmt.Sprintf("Title must be less than %d characters", MaxTitleLength))
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Title must be less than %d characters", MaxTitleLength))
 	}
 	if csvservice.IsFormulaInjection(newTitle) {
-		return c.String(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
+		return echo.NewHTTPError(http.StatusBadRequest, "Title cannot start with formula characters (=, +, -, @)")
 	}
 
 	if err := a.Repo.RenamePlan(ctx, user.ID, uint(id), newTitle); err != nil {
@@ -562,7 +562,7 @@ func (a *API) DeletePlan(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid plan ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid plan ID")
 	}
 
 	if err := a.Repo.DeletePlan(c.Request().Context(), user.ID, uint(id)); err != nil {
@@ -584,7 +584,7 @@ func (a *API) EditPlanForm(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid plan ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid plan ID")
 	}
 
 	plan, err := a.Repo.PlanWithReadings(c.Request().Context(), user.ID, uint(id))
@@ -604,7 +604,7 @@ func (a *API) EditPlan(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid plan ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid plan ID")
 	}
 
 	ctx := c.Request().Context()
@@ -693,18 +693,18 @@ func (a *API) EditPlan(c *echo.Context) error {
 func (a *API) APIPlanStatus(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid plan ID"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid plan ID")
 	}
 
 	plan, err := a.Repo.PlanForUser(c.Request().Context(), user.ID, uint(id))
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "plan not found"})
+			return echo.NewHTTPError(http.StatusNotFound, "plan not found")
 		}
 		return fmt.Errorf("loading plan status: %w", err)
 	}
@@ -716,7 +716,7 @@ func (a *API) APIPlanStatus(c *echo.Context) error {
 func (a *API) APISaveDraft(c *echo.Context) error {
 	_, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	var body struct {
@@ -728,7 +728,7 @@ func (a *API) APISaveDraft(c *echo.Context) error {
 	}
 
 	if err := c.Bind(&body); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
 
 	title, readings, err := getDraftData(c, a.Repo)
@@ -739,10 +739,10 @@ func (a *API) APISaveDraft(c *echo.Context) error {
 	// Update title if provided
 	if body.Title != "" {
 		if len(body.Title) > MaxTitleLength {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("title exceeds maximum length of %d characters", MaxTitleLength)})
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("title exceeds maximum length of %d characters", MaxTitleLength))
 		}
 		if csvservice.IsFormulaInjection(body.Title) {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "title cannot start with formula characters"})
+			return echo.NewHTTPError(http.StatusBadRequest, "title cannot start with formula characters")
 		}
 		title = body.Title
 	}
@@ -752,7 +752,7 @@ func (a *API) APISaveDraft(c *echo.Context) error {
 		readings = make([]views.ManualReading, len(body.Readings))
 		for i, r := range body.Readings {
 			if len(r.Content) > MaxContentLength {
-				return c.JSON(http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("reading content exceeds maximum length of %d characters", MaxContentLength)})
+				return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("reading content exceeds maximum length of %d characters", MaxContentLength))
 			}
 			readings[i] = views.ManualReading{
 				ID:      strconv.Itoa(i + 1),
@@ -781,12 +781,12 @@ func (a *API) DeleteReading(c *echo.Context) error {
 
 	planID, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid plan ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid plan ID")
 	}
 
 	readingID, err := strconv.ParseUint(c.Param("reading_id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid reading ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid reading ID")
 	}
 
 	ctx := c.Request().Context()

@@ -86,7 +86,7 @@ func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
 func (a *API) DashboardStatsPartial(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
-		return c.NoContent(http.StatusUnauthorized)
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
 	}
 
 	weeklyCount, err := a.Repo.WeeklyCompletedCount(c.Request().Context(), user.ID)

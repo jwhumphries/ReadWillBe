@@ -30,7 +30,7 @@ func (a *API) CompleteReading(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid reading ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid reading ID")
 	}
 
 	if err := a.Repo.CompleteReading(c.Request().Context(), user.ID, uint(id)); err != nil {
@@ -49,7 +49,7 @@ func (a *API) UncompleteReading(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid reading ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid reading ID")
 	}
 
 	if err := a.Repo.UncompleteReading(c.Request().Context(), user.ID, uint(id)); err != nil {
@@ -68,16 +68,16 @@ func (a *API) UpdateReading(c *echo.Context) error {
 
 	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
-		return c.String(http.StatusBadRequest, "Invalid reading ID")
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid reading ID")
 	}
 
 	content := c.FormValue("content")
 	if content == "" {
-		return c.String(http.StatusBadRequest, "Content is required")
+		return echo.NewHTTPError(http.StatusBadRequest, "Content is required")
 	}
 
 	if len(content) > MaxContentLength {
-		return c.String(http.StatusBadRequest, "Content exceeds maximum length")
+		return echo.NewHTTPError(http.StatusBadRequest, "Content exceeds maximum length")
 	}
 
 	if err := a.Repo.UpdateReadingContent(c.Request().Context(), user.ID, uint(id), content); err != nil {

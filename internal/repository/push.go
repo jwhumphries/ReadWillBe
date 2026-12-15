@@ -2,7 +2,10 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"gorm.io/gorm"
 
 	"readwillbe/internal/model"
 )
@@ -16,10 +19,30 @@ func (r *Repo) SubscriptionCount(ctx context.Context, userID uint) (int64, error
 	return count, nil
 }
 
-// SaveSubscription stores sub unless its user already has its endpoint. It
-// returns ErrConflict when another row holds the endpoint.
+// SaveSubscription stores sub, keyed by its endpoint. An endpoint already on
+// file, live or unsubscribed, is taken over by sub's user with sub's keys:
+// the browser that just subscribed owns it now, so notifications must stop
+// going to whichever account held it before.
 func (r *Repo) SaveSubscription(ctx context.Context, sub *model.PushSubscription) error {
-	err := r.db.WithContext(ctx).Where("user_id = ? AND endpoint = ?", sub.UserID, sub.Endpoint).FirstOrCreate(sub).Error
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var existing model.PushSubscription
+		err := tx.Unscoped().Where("endpoint = ?", sub.Endpoint).First(&existing).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return tx.Create(sub).Error
+		}
+		if err != nil {
+			return err
+		}
+		existing.UserID = sub.UserID
+		existing.P256DH = sub.P256DH
+		existing.Auth = sub.Auth
+		existing.DeletedAt = nil
+		if err := tx.Unscoped().Save(&existing).Error; err != nil {
+			return err
+		}
+		*sub = existing
+		return nil
+	})
 	if err != nil {
 		return fmt.Errorf("save push subscription: %w", mapErr(err))
 	}

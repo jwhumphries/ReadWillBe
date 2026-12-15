@@ -83,7 +83,7 @@ async function enablePushNotifications() {
       applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
     });
 
-    const response = await fetch('/push/subscribe', {
+    const response = await fetch('/api/push/subscribe', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -114,7 +114,7 @@ async function disablePushNotifications() {
     if (subscription) {
       await subscription.unsubscribe();
 
-      await fetch('/push/unsubscribe', {
+      await fetch('/api/push/unsubscribe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
