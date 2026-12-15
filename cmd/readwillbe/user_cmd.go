@@ -1,0 +1,86 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"io"
+	"strings"
+
+	sqlite "github.com/ncruces/go-sqlite3/gormlite"
+	"github.com/pkg/errors"
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	"gorm.io/gorm"
+
+	"readwillbe/internal/auth"
+	"readwillbe/internal/repository"
+)
+
+var userCmd = &cobra.Command{
+	Use:   "user",
+	Short: "Manage user accounts",
+}
+
+var setPasswordCmd = &cobra.Command{
+	Use:   "set-password <email>",
+	Short: "Set a user's password, reading it from stdin",
+	Long: `Sets the password of an existing user to the first line read from stdin
+and signs that user out everywhere. For example:
+
+  printf '%s\n' "$NEW_PASSWORD" | readwillbe user set-password me@example.com`,
+	Args:          cobra.ExactArgs(1),
+	SilenceUsage:  true,
+	SilenceErrors: true,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		db, err := gorm.Open(sqlite.Open(viper.GetString("db_path")), &gorm.Config{})
+		if err != nil {
+			return errors.Wrap(err, "opening database")
+		}
+		if err := migrateDB(db); err != nil {
+			return errors.Wrap(err, "migrating database")
+		}
+		if err := setPassword(db, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Password updated for %s\n", args[0])
+		return err
+	},
+}
+
+func init() {
+	userCmd.AddCommand(setPasswordCmd)
+	rootCmd.AddCommand(userCmd)
+}
+
+// setPassword replaces the password of the user with email by the first line
+// of in, and deletes that user's sessions.
+func setPassword(db *gorm.DB, hasher *auth.Hasher, email string, in io.Reader) error {
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return errors.Wrap(err, "reading password from stdin")
+	}
+	password := strings.TrimRight(line, "\r\n")
+	if len(password) < MinPasswordLength || len(password) > MaxPasswordLength {
+		return errors.Errorf("password must be between %d and %d characters", MinPasswordLength, MaxPasswordLength)
+	}
+
+	user, err := repository.GetUserByEmail(db, email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.Errorf("no user with email %s", email)
+		}
+		return errors.Wrap(err, "finding user")
+	}
+
+	hash, err := hasher.Hash(password)
+	if err != nil {
+		return err
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&user).Update("password", hash).Error; err != nil {
+			return errors.Wrap(err, "updating password")
+		}
+		return errors.Wrap(repository.DeleteUserSessions(tx, user.ID), "deleting sessions")
+	})
+}

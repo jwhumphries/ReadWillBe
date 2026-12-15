@@ -51,7 +51,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Name of the Secret holding the cookie secret, VAPID keys and email credentials.
+Name of the Secret holding the VAPID keys and email credentials.
 Points at an externally-managed Secret when secrets.existingSecret is set,
 otherwise at the Secret this chart renders.
 */}}

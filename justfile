@@ -30,7 +30,6 @@ dev: _build-dev
         -v go-build-cache:/go-build-cache \
         -e READWILLBE_PORT=:8080 \
         -e READWILLBE_DB_PATH=/app/data/readwillbe.db \
-        -e READWILLBE_COOKIE_SECRET=dev-only-local-secret-min-32-chars \
         -e READWILLBE_SEED_DB=true \
         -e READWILLBE_ALLOW_SIGNUP=true \
         -e READWILLBE_LOG_LEVEL=debug \

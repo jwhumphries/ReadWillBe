@@ -31,12 +31,6 @@ var configCmd = &cobra.Command{
 		if viper.IsSet("tz") {
 			fmt.Printf("  tz:           %s\n", viper.GetString("tz"))
 		}
-
-		if viper.IsSet("cookie_secret") {
-			fmt.Printf("  cookie_secret: [REDACTED]\n")
-		} else {
-			fmt.Printf("  cookie_secret: [NOT SET - REQUIRED]\n")
-		}
 	},
 }
 

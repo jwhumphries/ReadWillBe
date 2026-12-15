@@ -7,37 +7,36 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/gorilla/sessions"
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"readwillbe/internal/cache"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 )
 
 // mutationRouter wires the delete routes as runServer does, including method
-// override and the GET /plans page the redirect lands on.
-func mutationRouter(t *testing.T, db *gorm.DB, user *model.User) *echo.Echo {
+// override, the session middleware and the GET /plans page the redirect lands
+// on. It returns the session cookie for user.
+func mutationRouter(t *testing.T, db *gorm.DB, user *model.User) (*echo.Echo, *http.Cookie) {
 	t.Helper()
+	token, err := repository.CreateSession(db, user.ID, mw.SessionDuration)
+	require.NoError(t, err)
 	e := echo.New()
 	e.Pre(mw.MethodOverride())
-	e.Use(session.Middleware(sessions.NewCookieStore([]byte("0123456789abcdef0123456789abcdef"))))
-	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c *echo.Context) error {
-			c.Set(mw.UserKey, *user)
-			return next(c)
-		}
-	})
+	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), model.Config{}))
 	e.GET("/plans", func(c *echo.Context) error { return c.String(http.StatusOK, "plans") })
-	e.DELETE("/plans/draft", deleteDraft())
+	e.DELETE("/plans/draft", deleteDraft(db))
 	e.DELETE("/plans/:id", deletePlan(db))
-	return e
+	return e, &http.Cookie{Name: mw.SessionCookieName, Value: token}
 }
 
-func serve(e *echo.Echo, method, target string, form url.Values, htmx bool) *httptest.ResponseRecorder {
+func serve(e *echo.Echo, cookie *http.Cookie, method, target string, form url.Values, htmx bool) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, target, nil)
 	if form != nil {
 		req = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
@@ -46,6 +45,7 @@ func serve(e *echo.Echo, method, target string, form url.Values, htmx bool) *htt
 	if htmx {
 		req.Header.Set("HX-Request", "true")
 	}
+	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec
@@ -89,9 +89,11 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			db := setupTestDB(t)
 			user := createTestUser(t, db, "test@example.com", "password123")
 			plan := createTestPlan(t, db, user, "Plan")
-			e := mutationRouter(t, db, user)
+			e, cookie := mutationRouter(t, db, user)
+			require.NoError(t, db.Model(&model.Session{}).Where("user_id = ?", user.ID).
+				Update("draft", `{"title":"Draft"}`).Error)
 
-			rec := serve(e, tt.method, tt.target(plan), tt.form, tt.htmx)
+			rec := serve(e, cookie, tt.method, tt.target(plan), tt.form, tt.htmx)
 
 			if tt.htmx {
 				assert.Equal(t, http.StatusOK, rec.Code)
@@ -105,8 +107,14 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 
 			// The follow-up request must resolve: htmx issues a GET for
 			// HX-Location, and browsers switch to GET after a 303.
-			follow := serve(e, http.MethodGet, "/plans", nil, tt.htmx)
+			follow := serve(e, cookie, http.MethodGet, "/plans", nil, tt.htmx)
 			assert.Equal(t, http.StatusOK, follow.Code)
+
+			if tt.target(plan) == "/plans/draft" {
+				var sess model.Session
+				require.NoError(t, db.Where("user_id = ?", user.ID).First(&sess).Error)
+				assert.Empty(t, sess.Draft)
+			}
 		})
 	}
 }
@@ -116,8 +124,8 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 func TestDeleteMutations_RedirectTargetHasNoDeleteRoute(t *testing.T) {
 	db := setupTestDB(t)
 	user := createTestUser(t, db, "test@example.com", "password123")
-	e := mutationRouter(t, db, user)
+	e, cookie := mutationRouter(t, db, user)
 
-	rec := serve(e, http.MethodDelete, "/plans", nil, true)
+	rec := serve(e, cookie, http.MethodDelete, "/plans", nil, true)
 	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
 }

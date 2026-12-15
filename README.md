@@ -28,19 +28,23 @@ ReadWillBe is designed to be run via Docker or Kubernetes.
 - **[Docker Configuration](docs/docker.md)**
 - **[Helm Chart Configuration](docs/helm.md)**
 
-### Required Configuration
+### Setting a Password
 
-The only strictly required configuration is the **Cookie Secret** 🍪.
-
-| Variable                   | Description                    |
-| -------------------------- | ------------------------------ |
-| `READWILLBE_COOKIE_SECRET` | A 32+ character random string. |
-
-Generate one using:
+Passwords are hashed with argon2id and sessions live in the database. A
+session lasts 30 days and renews on use. To set
+(or reset) a user's password, pipe it to the `user set-password` command on
+the machine that holds the database:
 
 ```bash
-openssl rand -base64 32
+printf '%s\n' "$NEW_PASSWORD" | readwillbe user set-password me@example.com
 ```
+
+This also signs that user out of every session.
+
+**Upgrading from bcrypt:** existing users' passwords were stored as bcrypt
+hashes, which this version does not accept. After deploying it, those users
+cannot sign in until an operator runs `readwillbe user set-password` for each
+of them.
 
 ### Optional: Push Notifications
 
@@ -90,11 +94,10 @@ For architecture details and conventions, see [AGENTS.md](AGENTS.md).
 
 As shown above, the development environment features hot-reloading. To build a copy of the release image locally (minimized for production with no reloading), run `just build`.
 
-Set a cookie secret, then run:
+Then run:
 
 ```bash
 docker run -p 8080:8080 \
--e READWILLBE_COOKIE_SECRET="$READWILLBE_COOKIE_SECRET" \
 -e READWILLBE_DB_PATH="/tmp/readwillbe.db" \
 -e READWILLBE_LOG_LEVEL=debug \
 readwillbe:latest
