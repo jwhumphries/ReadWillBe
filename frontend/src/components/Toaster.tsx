@@ -34,10 +34,11 @@ export function Toaster() {
     };
   }, []);
 
-  if (toasts.length === 0) return null;
-
   return (
-    <div className="toast toast-top toast-end z-50">
+    <div
+      className="toast toast-top toast-end pointer-events-none z-50"
+      role="status"
+    >
       {toasts.map(t => (
         <ToastAlert key={t.id} toast={t} onDismiss={dismiss} />
       ))}
@@ -63,7 +64,7 @@ function ToastAlert({toast, onDismiss}: ToastAlertProps) {
   return (
     <button
       type="button"
-      className={`alert ${alertClasses[toast.type]} cursor-pointer`}
+      className={`alert ${alertClasses[toast.type]} pointer-events-auto cursor-pointer`}
       onClick={() => {
         onDismiss(toast.id);
       }}

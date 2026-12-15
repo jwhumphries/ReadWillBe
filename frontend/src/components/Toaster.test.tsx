@@ -21,6 +21,16 @@ describe('Toaster', () => {
     expect(screen.queryByText('Reading completed!')).not.toBeInTheDocument();
   });
 
+  it('announces toasts through a live region that is already on the page', () => {
+    render(<Toaster />);
+    const region = screen.getByRole('status');
+    act(() => {
+      toast.error('Failed to complete reading');
+    });
+
+    expect(region).toHaveTextContent('Failed to complete reading');
+  });
+
   it('dismisses toasts after three seconds', () => {
     vi.useFakeTimers();
     render(<Toaster />);
