@@ -5,7 +5,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/a-h/templ"
+
 	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
 
 // planEditorReadings maps a saved plan's readings to PlanEditor rows.
@@ -58,4 +61,18 @@ func calculateProgress(readings []model.Reading) int {
 		}
 	}
 	return int((float64(completed) / float64(len(readings))) * 100)
+}
+
+// deletePlanModal confirms deleting plan, then swaps the reloaded page in.
+func deletePlanModal(plan model.Plan) components.ConfirmModalProps {
+	return components.ConfirmModalProps{
+		ID:           fmt.Sprintf("delete_plan_modal_%d", plan.ID),
+		TriggerLabel: "Delete",
+		TriggerClass: "btn-error",
+		TriggerIcon:  TrashIcon("h-4 w-4"),
+		Title:        "Delete Plan",
+		Message:      "Are you sure you want to delete this plan? This will delete all associated readings and cannot be undone.",
+		ConfirmLabel: "Delete",
+		ConfirmAttrs: templ.Attributes{"hx-delete": fmt.Sprintf("/plans/%d", plan.ID), "hx-target": "body"},
+	}
 }

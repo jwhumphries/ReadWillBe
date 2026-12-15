@@ -57,7 +57,7 @@ func TestConfirmModal(t *testing.T) {
 		_, err := io.WriteString(w, "<svg></svg>")
 		return err
 	})
-	html := render(t, ConfirmModal(ConfirmModalProps{
+	p := ConfirmModalProps{
 		ID:           "delete-1",
 		TriggerLabel: "Delete",
 		TriggerClass: "btn-error",
@@ -66,7 +66,9 @@ func TestConfirmModal(t *testing.T) {
 		Message:      "Sure?",
 		ConfirmLabel: "Delete",
 		ConfirmAttrs: templ.Attributes{"hx-delete": "/plans/1", "hx-target": "body"},
-	}))
+	}
+
+	html := render(t, ConfirmModalTrigger(p)) + render(t, ConfirmModal(p))
 
 	mustContain(t, html,
 		`<button type="button" class="btn btn-sm gap-2 btn-error" data-dialog-open="delete-1"><svg></svg>`,
