@@ -25,7 +25,9 @@ func TestHasherRoundTrip(t *testing.T) {
 
 func TestVerifyRejectsNonArgonHash(t *testing.T) {
 	bcryptHash := "$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.qfTJ.l5NmY8S2e"
-	assert.False(t, cheapHasher().Verify("anything", bcryptHash))
+	h := cheapHasher()
+	assert.False(t, h.Verify("anything", bcryptHash))
+	assert.NotEmpty(t, h.dummyHash, "a legacy hash still pays for an argon2id verify")
 	assert.False(t, cheapHasher().Verify("anything", ""))
 }
 

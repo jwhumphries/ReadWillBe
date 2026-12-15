@@ -34,10 +34,16 @@ func (h *Hasher) Hash(password string) (string, error) {
 	return hash, errors.Wrap(err, "hashing password")
 }
 
-// Verify reports whether password matches the encoded hash.
+// Verify reports whether password matches the encoded hash. A hash that is not
+// argon2id (e.g. a legacy bcrypt hash) still costs one argon2id verification,
+// so sign-in timing does not reveal which accounts hold one.
 func (h *Hasher) Verify(password, hash string) bool {
 	match, err := argon2id.ComparePasswordAndHash(password, hash)
-	return err == nil && match
+	if err != nil {
+		h.BurnVerify(password)
+		return false
+	}
+	return match
 }
 
 // BurnVerify spends the cost of one verification without a real hash, so a
@@ -50,5 +56,5 @@ func (h *Hasher) BurnVerify(password string) {
 		}
 		h.dummyHash = hash
 	})
-	h.Verify(password, h.dummyHash)
+	_, _ = argon2id.ComparePasswordAndHash(password, h.dummyHash)
 }
