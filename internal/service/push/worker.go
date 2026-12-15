@@ -5,14 +5,15 @@ package push
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
-	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 	"readwillbe/internal/service/email"
 )
 
@@ -29,12 +30,12 @@ const (
 
 // RunNotificationWorker runs the notification loop until ctx is done. It
 // returns at once when no notification transport is configured.
-func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
+func RunNotificationWorker(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo) {
 	pushEnabled := cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != ""
 	emailEnabled := cfg.EmailEnabled()
 
 	if !pushEnabled && !emailEnabled {
-		logrus.Info("Neither VAPID keys nor email configured, notification worker not started")
+		logger.Info("neither vapid keys nor email configured, notification worker not started")
 		return
 	}
 
@@ -42,28 +43,28 @@ func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 	if emailEnabled {
 		svc, err := email.NewService(cfg)
 		if err != nil {
-			logrus.Errorf("Email notifications disabled: %v", err)
+			logger.Error("email notifications disabled", "error", err)
 			emailEnabled = false
 		} else {
 			emailService = svc
-			logrus.Info("Email notifications enabled via " + cfg.EmailProvider)
+			logger.Info("email notifications enabled", "provider", cfg.EmailProvider)
 		}
 	}
 
 	if !pushEnabled && !emailEnabled {
-		logrus.Info("No usable notification transport, notification worker not started")
+		logger.Info("no usable notification transport, notification worker not started")
 		return
 	}
 
 	if pushEnabled {
-		logrus.Info("Push notifications enabled")
+		logger.Info("push notifications enabled")
 	}
 
 	if cfg.BaseURL() == "" {
-		logrus.Warn("No hostname configured: links in notification email and push payloads will be relative and unusable (set READWILLBE_HOSTNAME)")
+		logger.Warn("no hostname configured: links in notification email and push payloads will be relative and unusable (set READWILLBE_HOSTNAME)")
 	}
 
-	logrus.Info("Notification worker started")
+	logger.Info("notification worker started")
 
 	ticker := time.NewTicker(NotificationCheckInterval)
 	defer ticker.Stop()
@@ -71,10 +72,10 @@ func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 	for {
 		select {
 		case <-ctx.Done():
-			logrus.Info("Notification worker stopped")
+			logger.Info("notification worker stopped")
 			return
 		case now := <-ticker.C:
-			processNotifications(ctx, cfg, db, emailService, pushEnabled, now)
+			processNotifications(ctx, logger, cfg, repo, emailService, pushEnabled, now)
 		}
 	}
 }
@@ -82,21 +83,16 @@ func RunNotificationWorker(ctx context.Context, cfg model.Config, db *gorm.DB) {
 // processNotifications sends the push and email notifications scheduled for the
 // minute containing now. Push and email each have their own time, so a user is
 // considered for a channel only when that channel's time matches.
-func processNotifications(ctx context.Context, cfg model.Config, db *gorm.DB, emailService email.Service, pushEnabled bool, now time.Time) {
+func processNotifications(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, emailService email.Service, pushEnabled bool, now time.Time) {
 	currentTime := now.In(time.Local).Format("15:04")
 
-	var users []model.User
-	err := db.Preload("PushSubscriptions").
-		Where("(notifications_enabled = ? AND notification_time = ?) OR (email_notifications_enabled = ? AND email_notification_time = ?)",
-			true, currentTime, true, currentTime).
-		Find(&users).Error
-
+	users, err := repo.UsersToNotify(ctx, currentTime)
 	if err != nil {
-		logrus.Errorf("Error fetching users for notifications: %v", err)
+		logger.Error("fetching users for notifications", "error", err)
 		return
 	}
 
-	logrus.Debugf("Notification check at %s: %d user(s) scheduled", currentTime, len(users))
+	logger.Debug("notification check", "clock", currentTime, "users", len(users))
 
 	for _, user := range users {
 		if ctx.Err() != nil {
@@ -107,21 +103,14 @@ func processNotifications(ctx context.Context, cfg model.Config, db *gorm.DB, em
 		sendEmail := emailService != nil && user.EmailNotificationsEnabled && user.EmailNotificationTime == currentTime
 
 		if !sendPush && !sendEmail {
-			logrus.Debugf("Skipping user %d: no usable transport for their schedule (push configured=%t, subscriptions=%d, email configured=%t)",
-				user.ID, pushEnabled, len(user.PushSubscriptions), emailService != nil)
+			logger.Debug("skipping user: no usable transport for their schedule",
+				"userId", user.ID, "pushConfigured", pushEnabled, "subscriptions", len(user.PushSubscriptions), "emailConfigured", emailService != nil)
 			continue
 		}
 
-		var readings []model.Reading
-		err := db.Preload("Plan").
-			Where("plan_id IN (?)",
-				db.Table("plans").Select("id").Where("user_id = ?", user.ID),
-			).
-			Where("status != ?", model.StatusCompleted).
-			Find(&readings).Error
-
+		readings, err := repo.UnfinishedReadings(ctx, user.ID)
 		if err != nil {
-			logrus.Errorf("Error fetching readings for user %d: %v", user.ID, err)
+			logger.Error("fetching readings for notifications", "userId", user.ID, "error", err)
 			continue
 		}
 
@@ -133,23 +122,23 @@ func processNotifications(ctx context.Context, cfg model.Config, db *gorm.DB, em
 		}
 
 		if len(activeReadings) == 0 {
-			logrus.Debugf("Skipping user %d: no readings due today or overdue", user.ID)
+			logger.Debug("skipping user: no readings due today or overdue", "userId", user.ID)
 			continue
 		}
 
 		if sendPush {
 			if len(user.PushSubscriptions) > 0 {
-				SendPushNotification(ctx, cfg, db, user)
+				SendPushNotification(ctx, logger, cfg, repo, user)
 			} else {
-				logrus.Debugf("Skipping push for user %d: no browser subscriptions", user.ID)
+				logger.Debug("skipping push: no browser subscriptions", "userId", user.ID)
 			}
 		}
 
 		if sendEmail {
 			if err := emailService.SendDailyDigest(user, activeReadings[:min(emailReadingsRenderLimit, len(activeReadings))]); err != nil {
-				logrus.Errorf("Error sending email to user %d: %v", user.ID, err)
+				logger.Error("sending daily digest email", "userId", user.ID, "error", err)
 			} else {
-				logrus.Infof("Sent daily digest email to user %d", user.ID)
+				logger.Info("sent daily digest email", "userId", user.ID)
 			}
 		}
 	}
@@ -158,7 +147,7 @@ func processNotifications(ctx context.Context, cfg model.Config, db *gorm.DB, em
 // SendPushNotification dispatches the daily-reading push payload to every
 // stored subscription for user, deleting any subscriptions the push gateway
 // reports as gone.
-func SendPushNotification(ctx context.Context, cfg model.Config, db *gorm.DB, user model.User) {
+func SendPushNotification(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, user model.User) {
 	baseURL := cfg.BaseURL()
 	payload := map[string]interface{}{
 		"title": "ReadWillBe",
@@ -172,7 +161,7 @@ func SendPushNotification(ctx context.Context, cfg model.Config, db *gorm.DB, us
 
 	payloadBytes, err := json.Marshal(payload)
 	if err != nil {
-		logrus.Errorf("Error marshaling payload: %v", err)
+		logger.Error("marshaling push payload", "error", err)
 		return
 	}
 
@@ -180,11 +169,11 @@ func SendPushNotification(ctx context.Context, cfg model.Config, db *gorm.DB, us
 		if ctx.Err() != nil {
 			return
 		}
-		sendToSubscription(ctx, cfg, db, payloadBytes, subscription)
+		sendToSubscription(ctx, logger, cfg, repo, payloadBytes, subscription)
 	}
 }
 
-func sendToSubscription(ctx context.Context, cfg model.Config, db *gorm.DB, payload []byte, subscription model.PushSubscription) {
+func sendToSubscription(ctx context.Context, logger *slog.Logger, cfg config.Config, repo *repository.Repo, payload []byte, subscription model.PushSubscription) {
 	sub := &webpush.Subscription{
 		Endpoint: subscription.Endpoint,
 		Keys: webpush.Keys{
@@ -203,16 +192,16 @@ func sendToSubscription(ctx context.Context, cfg model.Config, db *gorm.DB, payl
 		Urgency:         webpush.UrgencyNormal,
 	})
 	if err != nil {
-		logrus.Errorf("Error sending notification: %v", err)
+		logger.Error("sending push notification", "error", err)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == 410 {
-		if err := db.Delete(&subscription).Error; err != nil {
-			logrus.Errorf("Error deleting stale subscription: %v", err)
+		if err := repo.DeleteSubscription(ctx, subscription.ID); err != nil {
+			logger.Error("deleting stale subscription", "error", err)
 		} else {
-			logrus.Infof("Deleted stale subscription: %s", subscription.Endpoint)
+			logger.Info("deleted stale subscription", "endpoint", subscription.Endpoint)
 		}
 	}
 }

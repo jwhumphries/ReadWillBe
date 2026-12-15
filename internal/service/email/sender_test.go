@@ -4,35 +4,35 @@ import (
 	"encoding/json"
 	"testing"
 
-	"readwillbe/internal/model"
+	"readwillbe/internal/config"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestNewService_SMTPProvider(t *testing.T) {
-	svc, err := NewService(model.Config{EmailProvider: "smtp"})
+	svc, err := NewService(config.Config{EmailProvider: "smtp"})
 
 	require.NoError(t, err)
 	assert.IsType(t, &SMTPService{}, svc)
 }
 
 func TestNewService_ResendProvider(t *testing.T) {
-	svc, err := NewService(model.Config{EmailProvider: "resend"})
+	svc, err := NewService(config.Config{EmailProvider: "resend"})
 
 	require.NoError(t, err)
 	assert.IsType(t, &ResendService{}, svc)
 }
 
 func TestNewService_UnknownProviderReturnsError(t *testing.T) {
-	svc, err := NewService(model.Config{EmailProvider: "carrier-pigeon"})
+	svc, err := NewService(config.Config{EmailProvider: "carrier-pigeon"})
 
 	require.Error(t, err)
 	assert.Nil(t, svc)
 }
 
 func TestNewService_EmptyProviderReturnsError(t *testing.T) {
-	svc, err := NewService(model.Config{})
+	svc, err := NewService(config.Config{})
 
 	require.Error(t, err)
 	assert.Nil(t, svc)

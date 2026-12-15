@@ -85,6 +85,8 @@ env:
   # Public base URL, scheme included, used for links in notification email and
   # push payloads. Set this to your ingress host, e.g. "https://read.example.com".
   READWILLBE_HOSTNAME: "http://localhost:8080"
+  # Mark session and CSRF cookies Secure. Keep this on behind a TLS ingress.
+  READWILLBE_SECURE_COOKIES: "true"
 
 # Secrets - You should provide these via --set or a separate values file in production
 secrets:

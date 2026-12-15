@@ -3,14 +3,14 @@
 package middleware
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
 )
@@ -20,7 +20,7 @@ import (
 // on the request context. Unknown or expired tokens clear the cookie. Sessions
 // slide: once [SessionRenewAfter] has passed since the last renewal, expiry
 // moves to now+[SessionDuration] and the cookie is reissued to match.
-func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) echo.MiddlewareFunc {
+func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
 			cookie, err := c.Request().Cookie(SessionCookieName)
@@ -28,37 +28,39 @@ func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) e
 				return next(c)
 			}
 
-			ctxDB := db.WithContext(c.Request().Context())
-			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
+			ctx := c.Request().Context()
+			sess, err := repo.SessionByToken(ctx, cookie.Value)
 			if err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
-					ClearSessionCookie(c, cfg.IsProduction())
+				if errors.Is(err, repository.ErrNotFound) {
+					ClearSessionCookie(c, cfg.SecureCookies)
 					return next(c)
 				}
-				return errors.Wrap(err, "getting session")
+				return fmt.Errorf("getting session: %w", err)
 			}
 
 			user, found := userCache.Get(sess.UserID)
 			if !found {
-				user, err = repository.GetUserByID(ctxDB, sess.UserID)
+				user, err = repo.UserByID(ctx, sess.UserID)
 				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						_ = repository.DeleteSession(ctxDB, cookie.Value)
-						ClearSessionCookie(c, cfg.IsProduction())
+					if errors.Is(err, repository.ErrNotFound) {
+						if err := repo.DeleteSession(ctx, cookie.Value); err != nil {
+							c.Logger().Warn("deleting session of missing user", "error", err)
+						}
+						ClearSessionCookie(c, cfg.SecureCookies)
 						return next(c)
 					}
-					return errors.Wrap(err, "getting user by id")
+					return fmt.Errorf("getting user by id: %w", err)
 				}
 				userCache.Set(user)
 			}
 
 			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
 				expiresAt := now.Add(SessionDuration)
-				if err := repository.ExtendSession(ctxDB, sess.ID, expiresAt); err != nil {
-					logrus.Warnf("Failed to extend session %d: %v", sess.ID, err)
+				if err := repo.ExtendSession(ctx, sess.ID, expiresAt); err != nil {
+					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
 				} else {
 					sess.ExpiresAt = expiresAt
-					SetSessionCookie(c, cookie.Value, cfg.IsProduction())
+					SetSessionCookie(c, cookie.Value, cfg.SecureCookies)
 				}
 			}
 
@@ -78,7 +80,7 @@ func GetSessionUser(c *echo.Context) (model.User, bool) {
 		if !ok {
 			return model.User{}, false
 		}
-		logrus.Debugf("Found session user ID=%d", user.ID)
+		c.Logger().Debug("found session user", "userId", user.ID)
 		return user, true
 	}
 	return model.User{}, false

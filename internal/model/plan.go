@@ -1,23 +1,21 @@
+// Package model defines the core domain types used by the readwillbe server.
 package model
 
-import (
-	"time"
-
-	"gorm.io/gorm"
-)
+import "time"
 
 // Plan is a collection of [Reading]s owned by a [User].
 type Plan struct {
-	gorm.Model
+	ID        uint       `gorm:"primarykey"`
+	CreatedAt time.Time  `gorm:"autoCreateTime"`
+	UpdatedAt *time.Time `gorm:"autoUpdateTime"`
+	// DeletedAt marks a soft-deleted row; the repository hides those rows.
+	DeletedAt    *time.Time `gorm:"index"`
 	Title        string
 	UserID       uint
 	User         User
 	Readings     []Reading
 	Status       string `gorm:"default:'active'"`
 	ErrorMessage string
-	CreatedAt    time.Time  `gorm:"autoCreateTime"`
-	UpdatedAt    *time.Time `gorm:"autoUpdateTime"`
-	DeletedAt    *time.Time
 }
 
 // IsComplete reports whether the plan has at least one reading and every

@@ -3,3 +3,5 @@ log_level: 'info'
 db_path: './tmp/readwillbe.db'
 allow_signup: false
 seed_db: false
+# Set true when the app is served over https.
+secure_cookies: false

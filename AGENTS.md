@@ -54,7 +54,7 @@ To run a single test or test package, edit `.dagger/main.go` temporarily to scop
 ### Request Flow
 
 1. Echo router in `cmd/readwillbe/server.go` handles HTTP requests.
-2. Handlers render Templ templates from `internal/views/*.templ`.
+2. Handlers in `internal/handlers` render Templ templates from `internal/views/*.templ`.
 3. Templates compose DaisyUI component wrappers from `internal/views/components/`.
 4. React components mount as "islands" inside Templ output for interactive features.
 
@@ -100,12 +100,13 @@ All runtime config is read from `READWILLBE_*` environment variables via Viper.
 
 - `READWILLBE_DB_PATH` — SQLite database path
 - `READWILLBE_PORT` — server port (default `:8080`)
-- `GO_ENV=production` — enables secure cookies, gzip, and other production defaults
+- `READWILLBE_SECURE_COOKIES` — marks session and CSRF cookies Secure (default `false`; the Helm chart sets `true`)
 
 ### Key Directories
 
 ```
-cmd/readwillbe/             # Main application: HTTP handlers, server wiring
+cmd/readwillbe/             # Main application: cobra commands, server wiring, route table
+internal/handlers/          # HTTP handlers, methods on handlers.API
 cmd/dev/                    # Local dev tooling
 internal/views/             # Templ page templates
 internal/views/components/  # DaisyUI component wrappers (gsi-generated)

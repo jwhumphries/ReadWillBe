@@ -7,8 +7,10 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
 )
 
@@ -77,26 +80,32 @@ func TestSendPushNotification_ClosesEachBodyBeforeNextSend(t *testing.T) {
 	http.DefaultTransport = transport
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
-	db := setupTestDB(t)
-	user := model.User{Email: "reader@example.com"}
-	require.NoError(t, db.Create(&user).Error)
+	repo := setupTestRepo(t)
+	user := model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
+	require.NoError(t, repo.CreateUser(t.Context(), &user))
 	for _, host := range []string{"gone.example", "ok.example", "other.example"} {
 		sub := newSubscription(t, user.ID, host)
-		require.NoError(t, db.Create(&sub).Error)
+		require.NoError(t, repo.SaveSubscription(t.Context(), &sub))
 		user.PushSubscriptions = append(user.PushSubscriptions, sub)
 	}
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
-	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
+	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
-	SendPushNotification(t.Context(), cfg, db, user)
+	SendPushNotification(t.Context(), slog.New(slog.DiscardHandler), cfg, repo, user)
 
 	assert.Equal(t, []int32{0, 0, 0}, transport.openAtSend, "a response body was still open when the next request was sent")
 	assert.Zero(t, transport.open.Load())
 
+	users, err := repo.UsersToNotify(t.Context(), "07:00")
+	require.NoError(t, err)
+	require.Len(t, users, 1)
 	var endpoints []string
-	require.NoError(t, db.Model(&model.PushSubscription{}).Order("endpoint").Pluck("endpoint", &endpoints).Error)
+	for _, sub := range users[0].PushSubscriptions {
+		endpoints = append(endpoints, sub.Endpoint)
+	}
+	sort.Strings(endpoints)
 	assert.Equal(t, []string{"https://ok.example/push", "https://other.example/push"}, endpoints, "the 410 subscription is deleted")
 }
 
@@ -113,21 +122,21 @@ func TestProcessNotifications_StopsWhenCancelledDuringHungPush(t *testing.T) {
 	t.Cleanup(gateway.Close)
 	t.Cleanup(func() { close(release) })
 
-	db := setupTestDB(t)
+	repo := setupTestRepo(t)
 	user := &model.User{Email: "reader@example.com", NotificationsEnabled: true, NotificationTime: "07:00"}
-	createUserWithReadingDueToday(t, db, user)
+	createUserWithReadingDueToday(t, repo, user)
 	sub := newSubscriptionAt(t, user.ID, gateway.URL+"/push")
-	require.NoError(t, db.Create(&sub).Error)
+	require.NoError(t, repo.SaveSubscription(t.Context(), &sub))
 
 	vapidPrivate, vapidPublic, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
-	cfg := model.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
+	cfg := config.Config{VAPIDPublicKey: vapidPublic, VAPIDPrivateKey: vapidPrivate}
 
 	now := atClock(t, "07:00")
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		processNotifications(ctx, cfg, db, nil, true, now)
+		processNotifications(ctx, slog.New(slog.DiscardHandler), cfg, repo, nil, true, now)
 		close(done)
 	}()
 

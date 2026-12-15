@@ -6,105 +6,85 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/model"
 )
 
-func setupSessionDB(t *testing.T) *gorm.DB {
-	t.Helper()
-	db := setupTestDB(t)
-	require.NoError(t, db.AutoMigrate(&model.Session{}))
-	return db
-}
-
 func TestSessionLifecycle(t *testing.T) {
-	db := setupSessionDB(t)
+	repo := testRepo(t)
+	ctx := t.Context()
 
-	token, err := CreateSession(db, 7, time.Hour)
+	token, err := repo.CreateSession(ctx, 7, time.Hour)
 	require.NoError(t, err)
 
 	var stored model.Session
-	require.NoError(t, db.First(&stored).Error)
+	require.NoError(t, repo.db.First(&stored).Error)
 	assert.Equal(t, auth.HashToken(token), stored.TokenHash, "only the token hash is stored")
 	assert.NotEqual(t, token, stored.TokenHash)
 
-	got, err := GetSessionByToken(db, token)
+	got, err := repo.SessionByToken(ctx, token)
 	require.NoError(t, err)
 	assert.Equal(t, uint(7), got.UserID)
 
-	_, err = GetSessionByToken(db, "not-a-token")
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	_, err = repo.SessionByToken(ctx, "not-a-token")
+	assert.ErrorIs(t, err, ErrNotFound)
 
-	require.NoError(t, SaveSessionDraft(db, got.ID, `{"Title":"x"}`))
-	got, err = GetSessionByToken(db, token)
+	require.NoError(t, repo.SaveSessionDraft(ctx, got.ID, `{"Title":"x"}`))
+	got, err = repo.SessionByToken(ctx, token)
 	require.NoError(t, err)
 	assert.Empty(t, got.Draft, "the per-request lookup does not load the draft")
-	draft, err := GetSessionDraft(db, got.ID)
+	draft, err := repo.SessionDraft(ctx, got.ID)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"Title":"x"}`, draft)
 
-	require.NoError(t, DeleteSession(db, token))
-	_, err = GetSessionByToken(db, token)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	require.NoError(t, repo.DeleteSession(ctx, token))
+	_, err = repo.SessionByToken(ctx, token)
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestSessionDraftOfMissingSessionIsNotFound(t *testing.T) {
+	_, err := testRepo(t).SessionDraft(t.Context(), 42)
+	assert.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestExpiredSessionIsRejectedAndPurged(t *testing.T) {
-	db := setupSessionDB(t)
+	repo := testRepo(t)
+	ctx := t.Context()
 
-	expired, err := CreateSession(db, 1, -time.Minute)
+	expired, err := repo.CreateSession(ctx, 1, -time.Minute)
 	require.NoError(t, err)
-	live, err := CreateSession(db, 1, time.Hour)
+	live, err := repo.CreateSession(ctx, 1, time.Hour)
 	require.NoError(t, err)
 
-	_, err = GetSessionByToken(db, expired)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	_, err = repo.SessionByToken(ctx, expired)
+	assert.ErrorIs(t, err, ErrNotFound)
 
-	require.NoError(t, PurgeExpiredSessions(db))
+	require.NoError(t, repo.PurgeExpiredSessions(ctx))
 	var count int64
-	require.NoError(t, db.Model(&model.Session{}).Count(&count).Error)
+	require.NoError(t, repo.db.Model(&model.Session{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count)
 
-	_, err = GetSessionByToken(db, live)
-	assert.NoError(t, err)
-}
-
-func TestDeleteUserSessions(t *testing.T) {
-	db := setupSessionDB(t)
-
-	_, err := CreateSession(db, 1, time.Hour)
-	require.NoError(t, err)
-	_, err = CreateSession(db, 1, time.Hour)
-	require.NoError(t, err)
-	other, err := CreateSession(db, 2, time.Hour)
-	require.NoError(t, err)
-
-	require.NoError(t, DeleteUserSessions(db, 1))
-
-	var count int64
-	require.NoError(t, db.Model(&model.Session{}).Count(&count).Error)
-	assert.Equal(t, int64(1), count)
-	_, err = GetSessionByToken(db, other)
+	_, err = repo.SessionByToken(ctx, live)
 	assert.NoError(t, err)
 }
 
 func TestExtendSessionMovesExpiryButNotForExpiredSessions(t *testing.T) {
-	db := setupSessionDB(t)
-	token, err := CreateSession(db, 7, time.Hour)
+	repo := testRepo(t)
+	ctx := t.Context()
+	token, err := repo.CreateSession(ctx, 7, time.Hour)
 	require.NoError(t, err)
-	sess, err := GetSessionByToken(db, token)
+	sess, err := repo.SessionByToken(ctx, token)
 	require.NoError(t, err)
 
 	later := time.Now().Add(48 * time.Hour)
-	require.NoError(t, ExtendSession(db, sess.ID, later))
-	got, err := GetSessionByToken(db, token)
+	require.NoError(t, repo.ExtendSession(ctx, sess.ID, later))
+	got, err := repo.SessionByToken(ctx, token)
 	require.NoError(t, err)
 	assert.WithinDuration(t, later, got.ExpiresAt, time.Second)
 
-	require.NoError(t, db.Model(&model.Session{}).Where("id = ?", sess.ID).
-		Update("expires_at", time.Now().Add(-time.Minute)).Error)
-	require.NoError(t, ExtendSession(db, sess.ID, later))
-	_, err = GetSessionByToken(db, token)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "an expired session is not revived")
+	require.NoError(t, repo.ExtendSession(ctx, sess.ID, time.Now().Add(-time.Minute)))
+	require.NoError(t, repo.ExtendSession(ctx, sess.ID, later))
+	_, err = repo.SessionByToken(ctx, token)
+	assert.ErrorIs(t, err, ErrNotFound, "an expired session is not revived")
 }

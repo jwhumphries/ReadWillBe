@@ -1,5 +1,6 @@
 package views
 
+import "readwillbe/internal/config"
 import "readwillbe/internal/model"
 import "readwillbe/internal/views/partials"
 
@@ -48,7 +49,7 @@ func toReactPlanGroups(groups []model.PlanGroup) []ReactPlanGroup {
 	return result
 }
 
-templ Dashboard(cfg model.Config, user *model.User, planGroups []model.PlanGroup, weeklyCount int64, monthlyCount int64) {
+templ Dashboard(cfg config.Config, user *model.User, planGroups []model.PlanGroup, weeklyCount int64, monthlyCount int64) {
 	@Layout(cfg, user, "Dashboard - ReadWillBe") {
 		<div class="space-y-8">
 			@partials.DashboardStats(weeklyCount, monthlyCount)

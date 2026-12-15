@@ -2,16 +2,17 @@ package views
 
 import (
 	"fmt"
+	"readwillbe/internal/config"
 	"readwillbe/internal/model"
-	"readwillbe/versioninfo"
+	"readwillbe/version"
 	"strings"
 )
 
 func versionedPath(path string) string {
-	return fmt.Sprintf("%s?version=%s", path, versioninfo.Tag)
+	return fmt.Sprintf("%s?version=%s", path, version.Version)
 }
 
-templ Layout(cfg model.Config, user *model.User, title string) {
+templ Layout(cfg config.Config, user *model.User, title string) {
 	<!DOCTYPE html>
 	<html lang="en">
 		<head>
@@ -47,7 +48,7 @@ templ Layout(cfg model.Config, user *model.User, title string) {
 						</main>
 						<footer class="footer footer-center p-4 bg-base-200 text-base-content border-t border-base-300">
 							<aside>
-								<p class="text-sm">Version: { versioninfo.Tag }</p>
+								<p class="text-sm">Version: { version.Version }</p>
 							</aside>
 						</footer>
 					</div>
