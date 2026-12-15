@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -13,8 +14,6 @@ import (
 	"time"
 
 	"github.com/a-h/templ"
-	"github.com/gorilla/sessions"
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/pkg/errors"
@@ -28,6 +27,7 @@ import (
 	"readwillbe/internal/cache"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 	"readwillbe/internal/service/push"
 	"readwillbe/static"
 
@@ -180,9 +180,8 @@ func runServer(cmd *cobra.Command, _ []string) error {
 
 	jobs.Go(func() { push.RunNotificationWorker(ctx, cfg, db) })
 
-	store := sessions.NewCookieStore(cfg.CookieSecret)
-	store.Options = mw.GetSecureSessionOptions(cfg)
-	e.Use(session.Middleware(store))
+	jobs.Go(func() { purgeExpiredSessions(ctx, db) })
+
 	userCache := cache.NewUserCache(5 * time.Minute)
 	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
 	e.Use(mw.UserMiddleware(db, userCache, cfg))
@@ -204,7 +203,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 		e.GET("/auth/sign-up", signUp(cfg))
 		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg, hasher), authRateLimiter)
 	}
-	e.POST("/auth/sign-out", signOut(), generalRateLimiter)
+	e.POST("/auth/sign-out", signOut(db, cfg), generalRateLimiter)
 
 	e.GET("/dashboard", dashboardHandler(cfg, db))
 	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
@@ -214,13 +213,13 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	e.POST("/plans/create", createPlan(appFS, db), generalRateLimiter)
 	e.GET("/plans/create-manual", manualPlanForm(cfg))
 	e.POST("/plans/create-manual", createManualPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/draft/title", updateDraftTitle(), generalRateLimiter)
-	e.POST("/plans/draft/reading", addDraftReading(), generalRateLimiter)
+	e.POST("/plans/draft/title", updateDraftTitle(db), generalRateLimiter)
+	e.POST("/plans/draft/reading", addDraftReading(db), generalRateLimiter)
 	e.GET("/plans/draft/reading/:id", getDraftReading())
 	e.GET("/plans/draft/reading/:id/edit", getDraftReadingEdit())
-	e.PUT("/plans/draft/reading/:id", updateDraftReading(), generalRateLimiter)
-	e.DELETE("/plans/draft/reading/:id", deleteDraftReading(), generalRateLimiter)
-	e.DELETE("/plans/draft", deleteDraft(), generalRateLimiter)
+	e.PUT("/plans/draft/reading/:id", updateDraftReading(db), generalRateLimiter)
+	e.DELETE("/plans/draft/reading/:id", deleteDraftReading(db), generalRateLimiter)
+	e.DELETE("/plans/draft", deleteDraft(db), generalRateLimiter)
 	e.GET("/plans/:id/edit", editPlanForm(cfg, db))
 	e.POST("/plans/:id/edit", editPlan(cfg, db), generalRateLimiter)
 	e.POST("/plans/:id/rename", renamePlan(db), generalRateLimiter)
@@ -237,7 +236,7 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	e.GET("/api/notifications/count", apiNotificationCount(db))
 	e.GET("/api/notifications/readings", apiNotificationReadings(db))
 	e.GET("/api/plans/:id/status", apiPlanStatus(db))
-	e.PUT("/plans/draft", apiSaveDraft(), generalRateLimiter)
+	e.PUT("/plans/draft", apiSaveDraft(db), generalRateLimiter)
 
 	e.POST("/push/subscribe", saveSubscription(db), generalRateLimiter)
 	e.POST("/push/unsubscribe", removeSubscription(db), generalRateLimiter)
@@ -248,6 +247,22 @@ func runServer(cmd *cobra.Command, _ []string) error {
 	e.POST("/reading/:id/update", updateReading(db), generalRateLimiter)
 
 	return echo.StartConfig{Address: cfg.Port, GracefulTimeout: 10 * time.Second}.Start(ctx, e)
+}
+
+// purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.
+func purgeExpiredSessions(ctx context.Context, db *gorm.DB) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := repository.PurgeExpiredSessions(db.WithContext(ctx)); err != nil && ctx.Err() == nil {
+			logrus.Warnf("Failed to purge expired sessions: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func configureLogging() {

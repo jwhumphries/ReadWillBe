@@ -6,7 +6,6 @@ import (
 	"net/mail"
 	"time"
 
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
 	"gorm.io/gorm"
@@ -78,18 +77,11 @@ func signUpWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hash
 			return render(c, 422, views.SignUpPage(cfg, csrf, wrappedErr))
 		}
 
-		sess, err := session.Get(mw.SessionKey, c)
-		if err != nil {
-			return render(c, 422, views.SignUpPage(cfg, csrf, fmt.Errorf("internal server error")))
-		}
-		sess.Options = mw.GetSecureSessionOptions(cfg)
-
-		sess.Values[mw.SessionUserIDKey] = user.ID
-
-		err = sess.Save(c.Request(), c.Response())
+		token, err := repository.CreateSession(db.WithContext(c.Request().Context()), user.ID, mw.SessionDuration)
 		if err != nil {
 			return render(c, 422, views.SignUpPage(cfg, csrf, errors.Wrap(err, "Internal server error")))
 		}
+		mw.SetSessionCookie(c, token, cfg.IsProduction())
 
 		return c.Redirect(http.StatusFound, "/")
 	}
@@ -130,34 +122,29 @@ func signInWithEmailAndPassword(db *gorm.DB, cfg model.Config, hasher *auth.Hash
 			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("invalid email or password")))
 		}
 
-		// Clear existing session values to prevent session fixation
-		sess, err := session.Get(mw.SessionKey, c)
-		if err != nil {
-			return render(c, 422, views.SignInPage(cfg, csrf, fmt.Errorf("internal server error")))
+		ctxDB := db.WithContext(c.Request().Context())
+		// A fresh token on every sign-in; drop any session this browser held.
+		if old, cookieErr := c.Request().Cookie(mw.SessionCookieName); cookieErr == nil {
+			_ = repository.DeleteSession(ctxDB, old.Value)
 		}
-		for key := range sess.Values {
-			delete(sess.Values, key)
-		}
-		sess.Options = mw.GetSecureSessionOptions(cfg)
-		sess.Values[mw.SessionUserIDKey] = user.ID
-
-		err = sess.Save(c.Request(), c.Response())
+		token, err := repository.CreateSession(ctxDB, user.ID, mw.SessionDuration)
 		if err != nil {
 			return render(c, 422, views.SignInPage(cfg, csrf, errors.Wrap(err, "Internal server error")))
 		}
+		mw.SetSessionCookie(c, token, cfg.IsProduction())
 
 		return c.Redirect(http.StatusFound, "/")
 	}
 }
 
-func signOut() echo.HandlerFunc {
+func signOut(db *gorm.DB, cfg model.Config) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		sess, _ := session.Get("session", c)
-		sess.Options.MaxAge = -1
-		err := sess.Save(c.Request(), c.Response())
-		if err != nil {
-			return err
+		if cookie, err := c.Request().Cookie(mw.SessionCookieName); err == nil {
+			if err := repository.DeleteSession(db.WithContext(c.Request().Context()), cookie.Value); err != nil {
+				return errors.Wrap(err, "deleting session")
+			}
 		}
+		mw.ClearSessionCookie(c, cfg.IsProduction())
 
 		return c.Redirect(http.StatusFound, "/")
 	}

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
@@ -16,6 +15,7 @@ import (
 
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
+	"readwillbe/internal/repository"
 	csvservice "readwillbe/internal/service/csv"
 	"readwillbe/internal/views"
 )
@@ -61,51 +61,59 @@ func createPlanForm(cfg model.Config, _ *gorm.DB) echo.HandlerFunc {
 	}
 }
 
-const DraftTitleKey = "draft-plan-title"
-const DraftReadingsKey = "draft-plan-readings"
-
-func getDraftData(c *echo.Context) (string, []views.ManualReading, error) {
-	sess, err := session.Get(mw.SessionKey, c)
-	if err != nil {
-		logrus.Errorf("getDraftData: failed to get session: %v", err)
-		return "", nil, err
-	}
-	title, ok := sess.Values[DraftTitleKey].(string)
-	if !ok {
-		title = ""
-	}
-	readings, ok := sess.Values[DraftReadingsKey].([]views.ManualReading)
-	if !ok || readings == nil {
-		readings = []views.ManualReading{}
-	}
-	logrus.Debugf("getDraftData: title=%q, readings=%d", title, len(readings))
-	return title, readings, nil
+// draftData is the in-progress manual plan kept on the session row.
+type draftData struct {
+	Title    string
+	Readings []views.ManualReading
 }
 
-func saveDraftData(c *echo.Context, title string, readings []views.ManualReading) error {
-	sess, err := session.Get(mw.SessionKey, c)
+func getDraftData(c *echo.Context) (string, []views.ManualReading, error) {
+	sess, ok := mw.GetSession(c)
+	if !ok {
+		return "", nil, errors.New("no session")
+	}
+	var draft draftData
+	if sess.Draft != "" {
+		if err := json.Unmarshal([]byte(sess.Draft), &draft); err != nil {
+			logrus.Errorf("getDraftData: failed to decode draft: %v", err)
+			return "", nil, err
+		}
+	}
+	if draft.Readings == nil {
+		draft.Readings = []views.ManualReading{}
+	}
+	logrus.Debugf("getDraftData: title=%q, readings=%d", draft.Title, len(draft.Readings))
+	return draft.Title, draft.Readings, nil
+}
+
+func saveDraftData(c *echo.Context, db *gorm.DB, title string, readings []views.ManualReading) error {
+	sess, ok := mw.GetSession(c)
+	if !ok {
+		return errors.New("no session")
+	}
+	data, err := json.Marshal(draftData{Title: title, Readings: readings})
 	if err != nil {
-		logrus.Errorf("saveDraftData: failed to get session: %v", err)
 		return err
 	}
-	sess.Values[DraftTitleKey] = title
-	sess.Values[DraftReadingsKey] = readings
-	if err := sess.Save(c.Request(), c.Response()); err != nil {
-		logrus.Errorf("saveDraftData: failed to save session: %v", err)
+	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
+		logrus.Errorf("saveDraftData: failed to save draft: %v", err)
 		return err
 	}
+	sess.Draft = string(data)
 	logrus.Debugf("saveDraftData: saved title=%q, readings=%d", title, len(readings))
 	return nil
 }
 
-func clearDraftData(c *echo.Context) error {
-	sess, err := session.Get(mw.SessionKey, c)
-	if err != nil {
+func clearDraftData(c *echo.Context, db *gorm.DB) error {
+	sess, ok := mw.GetSession(c)
+	if !ok {
+		return errors.New("no session")
+	}
+	if err := repository.SaveSessionDraft(db.WithContext(c.Request().Context()), sess.ID, ""); err != nil {
 		return err
 	}
-	delete(sess.Values, DraftTitleKey)
-	delete(sess.Values, DraftReadingsKey)
-	return sess.Save(c.Request(), c.Response())
+	sess.Draft = ""
+	return nil
 }
 
 func manualPlanForm(cfg model.Config) echo.HandlerFunc {
@@ -123,7 +131,7 @@ func manualPlanForm(cfg model.Config) echo.HandlerFunc {
 	}
 }
 
-func updateDraftTitle() echo.HandlerFunc {
+func updateDraftTitle(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -142,14 +150,14 @@ func updateDraftTitle() echo.HandlerFunc {
 		if err != nil {
 			return fmt.Errorf("loading draft: %w", err)
 		}
-		if err := saveDraftData(c, title, readings); err != nil {
+		if err := saveDraftData(c, db, title, readings); err != nil {
 			return fmt.Errorf("saving draft: %w", err)
 		}
 		return c.NoContent(http.StatusOK)
 	}
 }
 
-func addDraftReading() echo.HandlerFunc {
+func addDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -178,7 +186,7 @@ func addDraftReading() echo.HandlerFunc {
 		}
 		readings = append(readings, newReading)
 
-		if err := saveDraftData(c, title, readings); err != nil {
+		if err := saveDraftData(c, db, title, readings); err != nil {
 			return fmt.Errorf("saving draft: %w", err)
 		}
 
@@ -230,7 +238,7 @@ func getDraftReadingEdit() echo.HandlerFunc {
 	}
 }
 
-func updateDraftReading() echo.HandlerFunc {
+func updateDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -268,7 +276,7 @@ func updateDraftReading() echo.HandlerFunc {
 			return c.NoContent(http.StatusNotFound)
 		}
 
-		if err := saveDraftData(c, title, readings); err != nil {
+		if err := saveDraftData(c, db, title, readings); err != nil {
 			return fmt.Errorf("saving draft: %w", err)
 		}
 
@@ -276,7 +284,7 @@ func updateDraftReading() echo.HandlerFunc {
 	}
 }
 
-func deleteDraftReading() echo.HandlerFunc {
+func deleteDraftReading(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -296,7 +304,7 @@ func deleteDraftReading() echo.HandlerFunc {
 			}
 		}
 
-		if err := saveDraftData(c, title, newReadings); err != nil {
+		if err := saveDraftData(c, db, title, newReadings); err != nil {
 			return fmt.Errorf("saving draft: %w", err)
 		}
 
@@ -304,14 +312,14 @@ func deleteDraftReading() echo.HandlerFunc {
 	}
 }
 
-func deleteDraft() echo.HandlerFunc {
+func deleteDraft(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
 			return c.NoContent(http.StatusUnauthorized)
 		}
 
-		if err := clearDraftData(c); err != nil {
+		if err := clearDraftData(c, db); err != nil {
 			return fmt.Errorf("clearing draft: %w", err)
 		}
 		return mutationRedirect(c, "/plans")
@@ -742,7 +750,7 @@ func apiPlanStatus(db *gorm.DB) echo.HandlerFunc {
 }
 
 // JSON API endpoint for saving draft (used by React PlanEditor)
-func apiSaveDraft() echo.HandlerFunc {
+func apiSaveDraft(db *gorm.DB) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		_, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -792,7 +800,7 @@ func apiSaveDraft() echo.HandlerFunc {
 			}
 		}
 
-		if err := saveDraftData(c, title, readings); err != nil {
+		if err := saveDraftData(c, db, title, readings); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "failed to save draft").Wrap(err)
 		}
 

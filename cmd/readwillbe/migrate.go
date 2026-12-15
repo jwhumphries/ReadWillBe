@@ -16,7 +16,7 @@ func migrateDB(db *gorm.DB) error {
 	backfillEmailTime := migrator.HasTable(&model.User{}) &&
 		!migrator.HasColumn(&model.User{}, "EmailNotificationTime")
 
-	if err := db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.Plan{}, &model.Reading{}, &model.PushSubscription{}, &model.Session{}); err != nil {
 		return errors.Wrap(err, "auto-migrating schema")
 	}
 

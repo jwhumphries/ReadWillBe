@@ -2,29 +2,49 @@ package middleware
 
 import (
 	"net/http"
+	"time"
+
+	"github.com/labstack/echo/v5"
 
 	"readwillbe/internal/model"
-
-	"github.com/gorilla/sessions"
 )
 
-// Session and context keys used by the middleware package.
+// Session cookie and context keys used by the middleware package.
 const (
-	SessionKey             = "session"
-	UserKey                = "session-user"
-	SessionUserIDKey       = "userid"
-	SessionLastSeenKey     = "last_seen"
-	SessionRefreshInterval = 3600
+	SessionCookieName = "readwillbe_session"
+	SessionDuration   = 30 * 24 * time.Hour
+	UserKey           = "session-user"
+	sessionKey        = "session"
 )
 
-// GetSecureSessionOptions returns gorilla/sessions options with secure defaults
-// (HttpOnly, SameSite=Strict, Secure in production) for the given config.
-func GetSecureSessionOptions(cfg model.Config) *sessions.Options {
-	return &sessions.Options{
+// SetSessionCookie writes the session token cookie.
+func SetSessionCookie(c *echo.Context, token string, secure bool) {
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows GO_ENV=production, false only for plain-HTTP local dev
+		Name:     SessionCookieName,
+		Value:    token,
 		Path:     "/",
-		MaxAge:   3600 * 24, // 24 hours
+		MaxAge:   int(SessionDuration.Seconds()),
 		HttpOnly: true,
-		Secure:   cfg.IsProduction(),
-		SameSite: http.SameSiteStrictMode,
-	}
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// ClearSessionCookie expires the session token cookie.
+func ClearSessionCookie(c *echo.Context, secure bool) {
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows GO_ENV=production, false only for plain-HTTP local dev
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// GetSession returns the session [UserMiddleware] loaded for this request.
+func GetSession(c *echo.Context) (*model.Session, bool) {
+	sess, ok := c.Get(sessionKey).(*model.Session)
+	return sess, ok
 }

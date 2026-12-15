@@ -3,9 +3,6 @@
 package middleware
 
 import (
-	"time"
-
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
@@ -16,60 +13,43 @@ import (
 	"readwillbe/internal/repository"
 )
 
-// UserMiddleware returns Echo middleware that resolves the session user from db
-// (with a userCache fast path) and stores it on the request context.
+// UserMiddleware returns Echo middleware that resolves the session cookie to a
+// database session and its user (with a userCache fast path), and stores both
+// on the request context. Unknown or expired tokens clear the cookie.
 func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			sess, err := session.Get(SessionKey, c)
-			if err != nil {
-				logrus.Warnf("Failed to get session: %v", err)
+			cookie, err := c.Request().Cookie(SessionCookieName)
+			if err != nil || cookie.Value == "" {
 				return next(c)
 			}
-			if sess.Values[SessionUserIDKey] != nil {
-				userID, ok := sess.Values[SessionUserIDKey].(uint)
-				if !ok {
+
+			ctxDB := db.WithContext(c.Request().Context())
+			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					ClearSessionCookie(c, cfg.IsProduction())
 					return next(c)
 				}
-
-				user, found := userCache.Get(userID)
-				if !found {
-					var err error
-					user, err = repository.GetUserByID(db.WithContext(c.Request().Context()), userID)
-					if err != nil {
-						if errors.Is(err, gorm.ErrRecordNotFound) {
-							delete(sess.Values, SessionUserIDKey)
-							_ = sess.Save(c.Request(), c.Response())
-							return next(c)
-						}
-						return errors.Wrap(err, "getting user by id")
-					}
-					userCache.Set(user)
-				}
-
-				c.Set(UserKey, user)
-
-				shouldSave := false
-
-				if sess.Values[SessionUserIDKey] != user.ID {
-					sess.Values[SessionUserIDKey] = user.ID
-					shouldSave = true
-				}
-
-				lastSeen, ok := sess.Values[SessionLastSeenKey].(int64)
-				now := time.Now().Unix()
-				if !ok || now-lastSeen > SessionRefreshInterval {
-					sess.Values[SessionLastSeenKey] = now
-					shouldSave = true
-				}
-
-				if shouldSave {
-					sess.Options = GetSecureSessionOptions(cfg)
-					if err := sess.Save(c.Request(), c.Response()); err != nil {
-						return errors.Wrap(err, "saving session")
-					}
-				}
+				return errors.Wrap(err, "getting session")
 			}
+
+			user, found := userCache.Get(sess.UserID)
+			if !found {
+				user, err = repository.GetUserByID(ctxDB, sess.UserID)
+				if err != nil {
+					if errors.Is(err, gorm.ErrRecordNotFound) {
+						_ = repository.DeleteSession(ctxDB, cookie.Value)
+						ClearSessionCookie(c, cfg.IsProduction())
+						return next(c)
+					}
+					return errors.Wrap(err, "getting user by id")
+				}
+				userCache.Set(user)
+			}
+
+			c.Set(sessionKey, &sess)
+			c.Set(UserKey, user)
 			return next(c)
 		}
 	}
