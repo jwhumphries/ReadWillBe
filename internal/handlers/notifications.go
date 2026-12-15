@@ -20,10 +20,10 @@ func (a *API) NotificationCount(c *echo.Context) error {
 	count, err := a.Repo.ActiveReadingsCount(c.Request().Context(), user.ID)
 	if err != nil {
 		c.Logger().Warn("counting active readings", "error", err)
-		return render(c, 200, views.NotificationBell(0))
+		return render(c, 200, views.NotificationBell(views.NotificationBellProps{}))
 	}
 
-	return render(c, 200, views.NotificationBell(int(count)))
+	return render(c, 200, views.NotificationBell(views.NotificationBellProps{InitialCount: int(count)}))
 }
 
 // NotificationDropdown renders the notification dropdown of active readings.

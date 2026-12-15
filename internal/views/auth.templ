@@ -1,8 +1,6 @@
 package views
 
-import (
-	"github.com/jwhumphries/readwillbe/internal/views/components"
-)
+import "github.com/jwhumphries/readwillbe/internal/views/components"
 
 templ SignInPage(cfg Page, csrf string, err error) {
 	@Layout(cfg, nil, "Sign In - ReadWillBe") {
@@ -20,19 +18,14 @@ templ SignInForm(cfg Page, csrf string, err error) {
 					<h2 class="card-title text-center justify-center text-2xl">Sign In</h2>
 					<div class="space-y-1">
 						<label for="signin-email" class="text-sm font-medium">Email</label>
-						<input type="email" name="email" id="signin-email" autocomplete="email" required placeholder="email@example.com" class="input input-bordered w-full"/>
+						<input type="email" name="email" id="signin-email" autocomplete="email" required placeholder="email@example.com" class="input w-full"/>
 					</div>
 					<div class="space-y-1">
 						<label for="signin-password" class="text-sm font-medium">Password</label>
-						@React("PasswordInput", map[string]interface{}{
-							"id":          "signin-password",
-							"name":        "password",
-							"required":    true,
-							"placeholder": "••••••••",
-						})
+						@PasswordInput(PasswordInputProps{ID: "signin-password", Name: "password", Required: true, Placeholder: "••••••••"})
 					</div>
 					if err != nil {
-						@components.AlertError(err.Error())
+						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 					}
 					<div class="card-actions">
 						<button type="submit" class="btn btn-primary w-full">
@@ -67,23 +60,18 @@ templ SignUpForm(csrf string, err error) {
 					<h2 class="card-title text-center justify-center text-2xl">Create Account</h2>
 					<div class="space-y-1">
 						<label for="signup-name" class="text-sm font-medium">Name</label>
-						<input type="text" name="name" id="signup-name" autocomplete="name" required placeholder="Jane Doe" class="input input-bordered w-full"/>
+						<input type="text" name="name" id="signup-name" autocomplete="name" required placeholder="Jane Doe" class="input w-full"/>
 					</div>
 					<div class="space-y-1">
 						<label for="signup-email" class="text-sm font-medium">Email</label>
-						<input type="email" name="email" id="signup-email" autocomplete="email" required placeholder="email@example.com" class="input input-bordered w-full"/>
+						<input type="email" name="email" id="signup-email" autocomplete="email" required placeholder="email@example.com" class="input w-full"/>
 					</div>
 					<div class="space-y-1">
 						<label for="signup-password" class="text-sm font-medium">Password</label>
-						@React("PasswordInput", map[string]interface{}{
-							"id":          "signup-password",
-							"name":        "password",
-							"required":    true,
-							"placeholder": "••••••••",
-						})
+						@PasswordInput(PasswordInputProps{ID: "signup-password", Name: "password", Required: true, Placeholder: "••••••••"})
 					</div>
 					if err != nil {
-						@components.AlertError(err.Error())
+						@components.Alert(components.AlertProps{Level: components.LevelError, Message: err.Error()})
 					}
 					<div class="card-actions">
 						<button type="submit" class="btn btn-primary w-full">

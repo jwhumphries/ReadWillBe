@@ -1,63 +1,41 @@
 package views
 
-import "github.com/jwhumphries/readwillbe/internal/model"
-import "github.com/jwhumphries/readwillbe/internal/views/partials"
+import (
+	"strconv"
 
-// ReactPlanGroup represents a plan group for the React component
-type ReactPlanGroup struct {
-	Plan       ReactPlan      `json:"plan"`
-	Readings   []ReactReading `json:"readings"`
-	HasOverdue bool           `json:"hasOverdue"`
-}
+	"github.com/jwhumphries/readwillbe/internal/model"
+)
 
-type ReactPlan struct {
-	ID    uint   `json:"id"`
-	Title string `json:"title"`
-}
-
-type ReactReading struct {
-	ID        uint   `json:"id"`
-	Date      string `json:"date"`
-	Content   string `json:"content"`
-	Status    string `json:"status"`
-	IsOverdue bool   `json:"isOverdue"`
-}
-
-func toReactPlanGroups(groups []model.PlanGroup) []ReactPlanGroup {
-	result := make([]ReactPlanGroup, len(groups))
-	for i, g := range groups {
-		readings := make([]ReactReading, len(g.Readings))
-		for j, r := range g.Readings {
-			readings[j] = ReactReading{
-				ID:        r.ID,
-				Date:      r.FormattedDate(),
-				Content:   r.Content,
-				Status:    string(r.Status),
-				IsOverdue: r.IsOverdue(),
-			}
-		}
-		result[i] = ReactPlanGroup{
-			Plan: ReactPlan{
-				ID:    g.Plan.ID,
-				Title: g.Plan.Title,
-			},
-			Readings:   readings,
-			HasOverdue: g.HasOverdue(),
-		}
-	}
-	return result
-}
-
-templ Dashboard(cfg Page, user *model.User, planGroups []model.PlanGroup, weeklyCount int64, monthlyCount int64) {
+templ DashboardPage(cfg Page, user *model.User, planGroups []model.PlanGroup, weeklyCount int64, monthlyCount int64) {
 	@Layout(cfg, user, "Dashboard - ReadWillBe") {
 		<div class="space-y-8">
-			@partials.DashboardStats(weeklyCount, monthlyCount)
+			@DashboardStats(weeklyCount, monthlyCount)
 			<div>
 				<h2 class="text-3xl font-bold mb-6">Today's Reading</h2>
-				@React("DashboardReadings", map[string]interface{}{
-					"planGroups": toReactPlanGroups(planGroups),
-				})
+				@DashboardReadings(DashboardReadingsProps{PlanGroups: toReactPlanGroups(planGroups)})
 			</div>
 		</div>
 	}
+}
+
+// DashboardStats refreshes itself on the stats-updated body event.
+templ DashboardStats(weeklyCount int64, monthlyCount int64) {
+	<div
+		id="dashboard-stats"
+		class="stats stats-vertical md:stats-horizontal shadow-none bg-transparent w-full stats-sm"
+		hx-get="/partials/dashboard-stats"
+		hx-trigger="stats-updated from:body"
+		hx-swap="outerHTML"
+	>
+		<div class="stat place-items-center">
+			<div class="stat-title opacity-70">Completed this week</div>
+			<div class="stat-value text-2xl">{ strconv.FormatInt(weeklyCount, 10) }</div>
+			<div class="stat-desc">Readings</div>
+		</div>
+		<div class="stat place-items-center">
+			<div class="stat-title opacity-70">Completed this month</div>
+			<div class="stat-value text-2xl">{ strconv.FormatInt(monthlyCount, 10) }</div>
+			<div class="stat-desc">Readings</div>
+		</div>
+	</div>
 }

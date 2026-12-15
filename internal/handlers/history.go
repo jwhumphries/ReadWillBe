@@ -22,5 +22,5 @@ func (a *API) HistoryHandler(c *echo.Context) error {
 		return fmt.Errorf("loading history: %w", err)
 	}
 
-	return render(c, 200, views.History(a.page(), &user, readings))
+	return render(c, 200, views.HistoryPage(a.page(), &user, readings))
 }

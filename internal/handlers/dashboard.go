@@ -9,7 +9,6 @@ import (
 	mw "github.com/jwhumphries/readwillbe/internal/middleware"
 	"github.com/jwhumphries/readwillbe/internal/model"
 	"github.com/jwhumphries/readwillbe/internal/views"
-	"github.com/jwhumphries/readwillbe/internal/views/partials"
 )
 
 // DashboardHandler renders the dashboard of active and overdue readings.
@@ -39,7 +38,7 @@ func (a *API) DashboardHandler(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 	}
 
-	return render(c, 200, views.Dashboard(a.page(), &user, planGroups, weeklyCount, monthlyCount))
+	return render(c, 200, views.DashboardPage(a.page(), &user, planGroups, weeklyCount, monthlyCount))
 }
 
 func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
@@ -99,5 +98,5 @@ func (a *API) DashboardStatsPartial(c *echo.Context) error {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
 	}
 
-	return render(c, http.StatusOK, partials.DashboardStats(weeklyCount, monthlyCount))
+	return render(c, http.StatusOK, views.DashboardStats(weeklyCount, monthlyCount))
 }

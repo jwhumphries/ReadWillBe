@@ -196,9 +196,9 @@ export function PlanEditor({
     <div className="card bg-base-200 shadow-xl">
       <div className="card-body">
         {/* Title input */}
-        <div className="form-control w-full mb-6">
+        <div className="w-full mb-6">
           <label className="label" htmlFor={titleId}>
-            <span className="label-text font-bold">Plan Title</span>
+            <span className="font-bold">Plan Title</span>
           </label>
           <input
             id={titleId}
@@ -207,7 +207,7 @@ export function PlanEditor({
             value={title}
             onChange={e => setTitle(e.target.value)}
             placeholder="Enter plan title"
-            className="input input-bordered w-full"
+            className="input w-full"
             required
           />
         </div>
@@ -256,7 +256,7 @@ export function PlanEditor({
                       }
                       onKeyDown={e => handleContentKeyDown(e)}
                       placeholder="What to read..."
-                      className="input input-bordered input-sm w-full"
+                      className="input input-sm w-full"
                       autoComplete="off"
                     />
                   </td>

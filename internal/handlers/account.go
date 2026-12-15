@@ -36,7 +36,7 @@ func (a *API) AccountHandler(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
 
-	return render(c, 200, views.Account(a.page(), &user))
+	return render(c, 200, views.AccountPage(a.page(), &user))
 }
 
 // UpdateSettings saves the notification settings of the section the form posts.

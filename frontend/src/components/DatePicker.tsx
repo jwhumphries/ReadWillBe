@@ -135,7 +135,7 @@ export function DatePicker({
 
   return (
     <details className="dropdown w-full" ref={detailsRef}>
-      <summary className="input input-bordered input-sm w-full text-left flex items-center gap-2 cursor-pointer list-none marker:hidden">
+      <summary className="input input-sm w-full text-left flex items-center gap-2 cursor-pointer list-none marker:hidden">
         <Calendar className="h-4 w-4 opacity-70" />
         <span className={value ? '' : 'opacity-50'}>
           {value ? formatDisplayValue(value, dateType) : placeholder}

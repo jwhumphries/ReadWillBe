@@ -4,8 +4,8 @@ import type {NotificationBellProps} from '../components/NotificationBell';
 import type {PasswordInputProps} from '../components/PasswordInput';
 import type {PlanEditorProps} from '../components/PlanEditor';
 
-// Island name to props. Each name matches a views.React call in
-// internal/views.
+// Island name to props. Each name matches a typed constructor in
+// internal/views/island.go.
 export interface IslandProps {
   DashboardReadings: DashboardReadingsProps;
   NotificationBell: NotificationBellProps;
