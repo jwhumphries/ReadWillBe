@@ -25,7 +25,7 @@ import (
 // on. It returns the session cookie for user.
 func mutationRouter(t *testing.T, repo *repository.Repo, user *model.User) (*echo.Echo, *http.Cookie) {
 	t.Helper()
-	token, err := repository.CreateSession(repo.DB(), user.ID, mw.SessionDuration)
+	token, err := repo.CreateSession(t.Context(), user.ID, mw.SessionDuration)
 	require.NoError(t, err)
 	e := echo.New()
 	e.Pre(mw.MethodOverride())
@@ -90,8 +90,9 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			user := createTestUser(t, repo, "test@example.com", "password123")
 			plan := createTestPlan(t, repo, user, "Plan")
 			e, cookie := mutationRouter(t, repo, user)
-			require.NoError(t, repo.DB().Model(&model.Session{}).Where("user_id = ?", user.ID).
-				Update("draft", `{"title":"Draft"}`).Error)
+			sess, err := repo.SessionByToken(t.Context(), cookie.Value)
+			require.NoError(t, err)
+			require.NoError(t, repo.SaveSessionDraft(t.Context(), sess.ID, `{"title":"Draft"}`))
 
 			rec := serve(e, cookie, tt.method, tt.target(plan), tt.form, tt.htmx)
 
@@ -111,9 +112,9 @@ func TestDeleteMutations_RedirectShape(t *testing.T) {
 			assert.Equal(t, http.StatusOK, follow.Code)
 
 			if tt.target(plan) == "/plans/draft" {
-				var sess model.Session
-				require.NoError(t, repo.DB().Where("user_id = ?", user.ID).First(&sess).Error)
-				assert.Empty(t, sess.Draft)
+				draft, err := repo.SessionDraft(t.Context(), sess.ID)
+				require.NoError(t, err)
+				assert.Empty(t, draft)
 			}
 		})
 	}

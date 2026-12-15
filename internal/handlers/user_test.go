@@ -8,47 +8,10 @@ import (
 
 	"readwillbe/internal/config"
 
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
-
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-func TestGetUserByID(t *testing.T) {
-	repo := setupTestRepo(t)
-	user := createTestUser(t, repo, "test@example.com", "password123")
-	plan := createTestPlan(t, repo, user, "Test Plan")
-
-	t.Run("existing user with plans", func(t *testing.T) {
-		result, err := repository.GetUserByID(repo.DB(), user.ID)
-		require.NoError(t, err)
-		assert.Equal(t, user.Email, result.Email)
-		assert.Len(t, result.Plans, 1)
-		assert.Equal(t, plan.Title, result.Plans[0].Title)
-	})
-
-	t.Run("non-existent user", func(t *testing.T) {
-		_, err := repository.GetUserByID(repo.DB(), 9999)
-		assert.Error(t, err)
-	})
-}
-
-func TestUserExists(t *testing.T) {
-	repo := setupTestRepo(t)
-	user := createTestUser(t, repo, "existing@example.com", "password123")
-
-	t.Run("existing user", func(t *testing.T) {
-		exists := repository.UserExists(user.Email, repo.DB())
-		assert.True(t, exists)
-	})
-
-	t.Run("non-existent user", func(t *testing.T) {
-		exists := repository.UserExists("nonexistent@example.com", repo.DB())
-		assert.False(t, exists)
-	})
-}
 
 func TestSignUpWithEmailAndPassword(t *testing.T) {
 	repo := setupTestRepo(t)
@@ -70,8 +33,7 @@ func TestSignUpWithEmailAndPassword(t *testing.T) {
 		err := handler(c)
 		require.NoError(t, err)
 
-		var user model.User
-		err = repo.DB().First(&user, "email = ?", "john@example.com").Error
+		user, err := repo.UserByEmail(t.Context(), "john@example.com")
 		require.NoError(t, err)
 		assert.Equal(t, "John Doe", user.Name)
 

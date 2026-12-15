@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/cache"
 	"readwillbe/internal/config"
@@ -29,10 +28,10 @@ func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg confi
 				return next(c)
 			}
 
-			ctxDB := repo.DB().WithContext(c.Request().Context())
-			sess, err := repository.GetSessionByToken(ctxDB, cookie.Value)
+			ctx := c.Request().Context()
+			sess, err := repo.SessionByToken(ctx, cookie.Value)
 			if err != nil {
-				if errors.Is(err, gorm.ErrRecordNotFound) {
+				if errors.Is(err, repository.ErrNotFound) {
 					ClearSessionCookie(c, cfg.SecureCookies)
 					return next(c)
 				}
@@ -41,10 +40,10 @@ func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg confi
 
 			user, found := userCache.Get(sess.UserID)
 			if !found {
-				user, err = repository.GetUserByID(ctxDB, sess.UserID)
+				user, err = repo.UserByID(ctx, sess.UserID)
 				if err != nil {
-					if errors.Is(err, gorm.ErrRecordNotFound) {
-						_ = repository.DeleteSession(ctxDB, cookie.Value)
+					if errors.Is(err, repository.ErrNotFound) {
+						_ = repo.DeleteSession(ctx, cookie.Value)
 						ClearSessionCookie(c, cfg.SecureCookies)
 						return next(c)
 					}
@@ -55,7 +54,7 @@ func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg confi
 
 			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
 				expiresAt := now.Add(SessionDuration)
-				if err := repository.ExtendSession(ctxDB, sess.ID, expiresAt); err != nil {
+				if err := repo.ExtendSession(ctx, sess.ID, expiresAt); err != nil {
 					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
 				} else {
 					sess.ExpiresAt = expiresAt

@@ -226,7 +226,7 @@ func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, repo *reposi
 	ticker := time.NewTicker(24 * time.Hour)
 	defer ticker.Stop()
 	for {
-		if err := repository.PurgeExpiredSessions(repo.DB().WithContext(ctx)); err != nil && ctx.Err() == nil {
+		if err := repo.PurgeExpiredSessions(ctx); err != nil && ctx.Err() == nil {
 			logger.Warn("purging expired sessions", "error", err)
 		}
 		select {

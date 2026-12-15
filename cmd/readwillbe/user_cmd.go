@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,7 +10,6 @@ import (
 
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
-	"gorm.io/gorm"
 
 	"readwillbe/internal/auth"
 	"readwillbe/internal/config"
@@ -38,7 +38,7 @@ and signs that user out everywhere. For example:
 				return fmt.Errorf("opening database: %w", err)
 			}
 			defer func() { _ = repo.Close() }()
-			if err := setPassword(repo, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
+			if err := setPassword(cmd.Context(), repo, auth.NewDefaultHasher(), args[0], cmd.InOrStdin()); err != nil {
 				return err
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Password updated for %s\n", args[0])
@@ -56,7 +56,7 @@ and signs that user out everywhere. For example:
 
 // setPassword replaces the password of the user with email by the first line
 // of in, and deletes that user's sessions.
-func setPassword(repo *repository.Repo, hasher *auth.Hasher, email string, in io.Reader) error {
+func setPassword(ctx context.Context, repo *repository.Repo, hasher *auth.Hasher, email string, in io.Reader) error {
 	line, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return fmt.Errorf("reading password from stdin: %w", err)
@@ -66,9 +66,9 @@ func setPassword(repo *repository.Repo, hasher *auth.Hasher, email string, in io
 		return fmt.Errorf("password must be between %d and %d characters", handlers.MinPasswordLength, handlers.MaxPasswordLength)
 	}
 
-	user, err := repository.GetUserByEmail(repo.DB(), email)
+	user, err := repo.UserByEmail(ctx, email)
 	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, repository.ErrNotFound) {
 			return fmt.Errorf("no user with email %s", email)
 		}
 		return fmt.Errorf("finding user: %w", err)
@@ -79,13 +79,8 @@ func setPassword(repo *repository.Repo, hasher *auth.Hasher, email string, in io
 		return err
 	}
 
-	return repo.DB().Transaction(func(tx *gorm.DB) error {
-		if err := tx.Model(&user).Update("password", hash).Error; err != nil {
-			return fmt.Errorf("updating password: %w", err)
-		}
-		if err := repository.DeleteUserSessions(tx, user.ID); err != nil {
-			return fmt.Errorf("deleting sessions: %w", err)
-		}
-		return nil
-	})
+	if err := repo.ResetPassword(ctx, user.ID, hash); err != nil {
+		return fmt.Errorf("resetting password: %w", err)
+	}
+	return nil
 }

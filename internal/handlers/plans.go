@@ -75,7 +75,7 @@ func getDraftData(c *echo.Context, repo *repository.Repo) (string, []views.Manua
 	if !ok {
 		return "", nil, errors.New("no session")
 	}
-	raw, err := repository.GetSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID)
+	raw, err := repo.SessionDraft(c.Request().Context(), sess.ID)
 	if err != nil {
 		return "", nil, err
 	}
@@ -105,7 +105,7 @@ func saveDraftData(c *echo.Context, repo *repository.Repo, title string, reading
 	if len(data) > maxDraftBytes {
 		return errDraftTooLarge
 	}
-	if err := repository.SaveSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID, string(data)); err != nil {
+	if err := repo.SaveSessionDraft(c.Request().Context(), sess.ID, string(data)); err != nil {
 		c.Logger().Error("saving draft", "error", err)
 		return err
 	}
@@ -118,7 +118,7 @@ func clearDraftData(c *echo.Context, repo *repository.Repo) error {
 	if !ok {
 		return errors.New("no session")
 	}
-	if err := repository.SaveSessionDraft(repo.DB().WithContext(c.Request().Context()), sess.ID, ""); err != nil {
+	if err := repo.SaveSessionDraft(c.Request().Context(), sess.ID, ""); err != nil {
 		return err
 	}
 	return nil

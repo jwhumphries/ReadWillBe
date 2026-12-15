@@ -9,7 +9,6 @@ import (
 
 	"readwillbe/internal/handlers"
 	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
 )
 
@@ -17,19 +16,18 @@ func TestSetPassword(t *testing.T) {
 	repo := setupTestRepo(t)
 	hasher := newTestHasher()
 	user := createTestUser(t, repo, "me@example.com", "old-password-123")
-	_, err := repository.CreateSession(repo.DB(), user.ID, mw.SessionDuration)
+	token, err := repo.CreateSession(t.Context(), user.ID, mw.SessionDuration)
 	require.NoError(t, err)
 
-	require.NoError(t, setPassword(repo, hasher, "me@example.com", strings.NewReader("new-password-456\n")))
+	require.NoError(t, setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\n")))
 
-	var updated model.User
-	require.NoError(t, repo.DB().First(&updated, user.ID).Error)
+	updated, err := repo.UserByID(t.Context(), user.ID)
+	require.NoError(t, err)
 	assert.True(t, hasher.Verify("new-password-456", updated.Password))
 	assert.False(t, hasher.Verify("old-password-123", updated.Password))
 
-	var sessions int64
-	require.NoError(t, repo.DB().Model(&model.Session{}).Count(&sessions).Error)
-	assert.Zero(t, sessions, "setting a password signs the user out everywhere")
+	_, err = repo.SessionByToken(t.Context(), token)
+	assert.ErrorIs(t, err, repository.ErrNotFound, "setting a password signs the user out everywhere")
 }
 
 func TestSetPasswordWithoutTrailingNewline(t *testing.T) {
@@ -37,10 +35,10 @@ func TestSetPasswordWithoutTrailingNewline(t *testing.T) {
 	hasher := newTestHasher()
 	user := createTestUser(t, repo, "me@example.com", "old-password-123")
 
-	require.NoError(t, setPassword(repo, hasher, "me@example.com", strings.NewReader("new-password-456\r\n")))
+	require.NoError(t, setPassword(t.Context(), repo, hasher, "me@example.com", strings.NewReader("new-password-456\r\n")))
 
-	var updated model.User
-	require.NoError(t, repo.DB().First(&updated, user.ID).Error)
+	updated, err := repo.UserByID(t.Context(), user.ID)
+	require.NoError(t, err)
 	assert.True(t, hasher.Verify("new-password-456", updated.Password))
 }
 
@@ -58,7 +56,7 @@ func TestSetPasswordRejects(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			err := setPassword(repo, newTestHasher(), tc.email, strings.NewReader(tc.input))
+			err := setPassword(t.Context(), repo, newTestHasher(), tc.email, strings.NewReader(tc.input))
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.want)
 		})

@@ -44,8 +44,8 @@ func postSettingsWithCache(t *testing.T, repo *repository.Repo, userCache *cache
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 
-	var reloaded model.User
-	require.NoError(t, repo.DB().First(&reloaded, user.ID).Error)
+	reloaded, err := repo.UserByID(t.Context(), user.ID)
+	require.NoError(t, err)
 
 	return rec, reloaded
 }
@@ -59,7 +59,7 @@ func TestUpdateSettings_PushFormLeavesEmailSettingsIntact(t *testing.T) {
 	user.EmailNotificationsEnabled = true
 	user.NotificationEmail = "digest@example.com"
 	user.NotificationTime = "07:30"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":               {"push"},
@@ -79,7 +79,7 @@ func TestUpdateSettings_EmailFormLeavesPushSettingsIntact(t *testing.T) {
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationsEnabled = true
 	user.NotificationTime = "07:30"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                     {"email"},
@@ -99,7 +99,7 @@ func TestUpdateSettings_EmailFormCanDisableEmailNotifications(t *testing.T) {
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.EmailNotificationsEnabled = true
 	user.NotificationEmail = "digest@example.com"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	_, updated := postSettings(t, repo, user, url.Values{
 		"section": {"email"},
@@ -114,7 +114,7 @@ func TestUpdateSettings_PushFormCanDisablePushNotifications(t *testing.T) {
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationsEnabled = true
 	user.NotificationTime = "07:30"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	_, updated := postSettings(t, repo, user, url.Values{
 		"section":           {"push"},
@@ -179,12 +179,11 @@ func TestUpdateSettings_DoesNotRevertFieldsChangedElsewhere(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 
-	// The handler will be handed this stale copy...
+	// The handler is handed a stale copy, taken before another request
+	// renamed the account and changed the password.
 	stale := *user
-
-	// ...while another request renames the account and changes the password.
-	require.NoError(t, repo.DB().Model(&model.User{}).Where("id = ?", user.ID).
-		Updates(map[string]any{"name": "Renamed", "password": "new-hash"}).Error)
+	stale.Name = "Stale"
+	stale.Password = "stale-hash"
 
 	_, updated := postSettings(t, repo, &stale, url.Values{
 		"section":               {"push"},
@@ -193,8 +192,8 @@ func TestUpdateSettings_DoesNotRevertFieldsChangedElsewhere(t *testing.T) {
 	})
 
 	assert.Equal(t, "08:00", updated.NotificationTime, "the submitted section should still be saved")
-	assert.Equal(t, "Renamed", updated.Name, "a stale session user must not revert the name")
-	assert.Equal(t, "new-hash", updated.Password, "a stale session user must not revert the password")
+	assert.Equal(t, user.Name, updated.Name, "a stale session user must not revert the name")
+	assert.Equal(t, user.Password, updated.Password, "a stale session user must not revert the password")
 }
 
 // Email and push are scheduled independently, so each form owns its own time.
@@ -202,7 +201,7 @@ func TestUpdateSettings_EmailFormSavesItsOwnTime(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.NotificationTime = "07:30"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	rec, updated := postSettings(t, repo, user, url.Values{
 		"section":                     {"email"},
@@ -219,7 +218,7 @@ func TestUpdateSettings_PushFormLeavesEmailTimeIntact(t *testing.T) {
 	repo := setupTestRepo(t)
 	user := createTestUser(t, repo, "reader@example.com", "password123")
 	user.EmailNotificationTime = "18:45"
-	require.NoError(t, repo.DB().Save(user).Error)
+	storeSettings(t, repo, user)
 
 	_, updated := postSettings(t, repo, user, url.Values{
 		"section":           {"push"},
@@ -261,4 +260,12 @@ func TestUpdateSettings_InvalidatesCachedUser(t *testing.T) {
 	assert.Equal(t, http.StatusFound, rec.Code)
 	_, found := userCache.Get(user.ID)
 	assert.False(t, found, "saving settings must evict the stale cached user")
+}
+
+// storeSettings saves user's notification settings as the starting state.
+func storeSettings(t *testing.T, repo *repository.Repo, user *model.User) {
+	t.Helper()
+	require.NoError(t, repo.UpdateNotificationSettings(t.Context(), user.ID,
+		&repository.PushSettings{Enabled: user.NotificationsEnabled, Time: user.NotificationTime},
+		&repository.EmailSettings{Enabled: user.EmailNotificationsEnabled, Address: user.NotificationEmail, Time: user.EmailNotificationTime}))
 }

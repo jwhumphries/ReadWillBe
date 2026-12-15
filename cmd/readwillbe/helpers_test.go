@@ -38,8 +38,7 @@ func createTestUser(t *testing.T, repo *repository.Repo, email string, password 
 		CreatedAt: time.Now(),
 	}
 
-	err = repo.DB().Create(user).Error
-	require.NoError(t, err)
+	require.NoError(t, repo.CreateUser(t.Context(), user))
 
 	return user
 }

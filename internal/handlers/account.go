@@ -10,6 +10,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	mw "readwillbe/internal/middleware"
+	"readwillbe/internal/repository"
 	emailservice "readwillbe/internal/service/email"
 	"readwillbe/internal/views"
 )
@@ -58,7 +59,8 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 	// Only the submitted section's columns are written. The session user is
 	// served from a TTL cache, so persisting the whole struct would revert
 	// any column another request changed while that snapshot was cached.
-	updates := map[string]any{}
+	var push *repository.PushSettings
+	var email *repository.EmailSettings
 
 	if updatePush {
 		notificationTime := c.FormValue("notification_time")
@@ -66,8 +68,10 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 			return c.String(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", notificationTime))
 		}
 
-		updates["notifications_enabled"] = c.FormValue("notifications_enabled") == "on"
-		updates["notification_time"] = notificationTime
+		push = &repository.PushSettings{
+			Enabled: c.FormValue("notifications_enabled") == "on",
+			Time:    notificationTime,
+		}
 	}
 
 	if updateEmail {
@@ -81,13 +85,15 @@ func (a *API) UpdateSettings(c *echo.Context) error {
 			return c.String(http.StatusBadRequest, fmt.Sprintf("Invalid time format: %s (expected HH:MM)", emailNotificationTime))
 		}
 
-		updates["email_notifications_enabled"] = c.FormValue("email_notifications_enabled") == "on"
-		updates["notification_email"] = notificationEmail
-		updates["email_notification_time"] = emailNotificationTime
+		email = &repository.EmailSettings{
+			Enabled: c.FormValue("email_notifications_enabled") == "on",
+			Address: notificationEmail,
+			Time:    emailNotificationTime,
+		}
 	}
 
-	if len(updates) > 0 {
-		if err := a.Repo.DB().WithContext(c.Request().Context()).Model(&user).Updates(updates).Error; err != nil {
+	if push != nil || email != nil {
+		if err := a.Repo.UpdateNotificationSettings(c.Request().Context(), user.ID, push, email); err != nil {
 			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update settings").Wrap(err)
 		}
 		// Evict the snapshot so the redirect renders what was just saved.
