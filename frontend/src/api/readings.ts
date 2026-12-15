@@ -1,7 +1,15 @@
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {api} from './client';
 
-export function useCompleteReading() {
+export interface CompleteReadingCallbacks {
+  onSuccess: (readingId: number) => void;
+  onError: () => void;
+}
+
+export function useCompleteReading({
+  onSuccess,
+  onError,
+}: CompleteReadingCallbacks) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -9,8 +17,10 @@ export function useCompleteReading() {
       await api.post(`/reading/${readingId}/complete`);
       return readingId;
     },
-    onSuccess: () => {
+    onSuccess: readingId => {
+      onSuccess(readingId);
       void queryClient.invalidateQueries({queryKey: ['notifications']});
     },
+    onError,
   });
 }

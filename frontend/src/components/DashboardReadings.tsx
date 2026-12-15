@@ -30,32 +30,32 @@ export function DashboardReadings({
   planGroups: initialPlanGroups,
 }: DashboardReadingsProps) {
   const [planGroups, setPlanGroups] = useState(initialPlanGroups);
-  const mutation = useCompleteReading();
+  const mutation = useCompleteReading({
+    onSuccess: readingId => {
+      setPlanGroups(prev =>
+        prev
+          .map(group => {
+            const readings = group.readings.filter(r => r.id !== readingId);
+            return {
+              ...group,
+              readings,
+              hasOverdue: readings.some(r => r.isOverdue),
+            };
+          })
+          .filter(group => group.readings.length > 0),
+      );
+      toast.success('Reading completed!');
+
+      // Trigger HTMX to refresh stats
+      document.body.dispatchEvent(new Event('stats-updated'));
+    },
+    onError: () => {
+      toast.error('Failed to complete reading');
+    },
+  });
 
   const complete = (readingId: number) => {
-    mutation.mutate(readingId, {
-      onSuccess: () => {
-        setPlanGroups(prev =>
-          prev
-            .map(group => {
-              const readings = group.readings.filter(r => r.id !== readingId);
-              return {
-                ...group,
-                readings,
-                hasOverdue: readings.some(r => r.isOverdue),
-              };
-            })
-            .filter(group => group.readings.length > 0),
-        );
-        toast.success('Reading completed!');
-
-        // Trigger HTMX to refresh stats
-        document.body.dispatchEvent(new Event('stats-updated'));
-      },
-      onError: () => {
-        toast.error('Failed to complete reading');
-      },
-    });
+    mutation.mutate(readingId);
   };
 
   if (planGroups.length === 0) {
