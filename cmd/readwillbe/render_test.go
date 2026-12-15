@@ -36,7 +36,7 @@ func newRenderTestServer() (*echo.Echo, *logtest.Hook) {
 func TestRenderFailureIsCleanServerError(t *testing.T) {
 	e, hook := newRenderTestServer()
 
-	rec := serve(e, http.MethodGet, "/broken", nil)
+	rec := serveWithHeaders(e, http.MethodGet, "/broken", nil)
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "partial page")
@@ -48,7 +48,7 @@ func TestRenderFailureIsCleanServerError(t *testing.T) {
 func TestRenderWritesStatusAndBody(t *testing.T) {
 	e, hook := newRenderTestServer()
 
-	rec := serve(e, http.MethodGet, "/invalid", nil)
+	rec := serveWithHeaders(e, http.MethodGet, "/invalid", nil)
 
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	assert.Equal(t, "<p>title is required</p>", rec.Body.String())

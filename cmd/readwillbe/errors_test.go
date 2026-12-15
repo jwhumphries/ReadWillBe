@@ -31,7 +31,7 @@ func newErrorTestServer(t *testing.T) (*echo.Echo, *logtest.Hook) {
 	return e, hook
 }
 
-func serve(e *echo.Echo, method, path string, header map[string]string) *httptest.ResponseRecorder {
+func serveWithHeaders(e *echo.Echo, method, path string, header map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	for k, v := range header {
 		req.Header.Set(k, v)
@@ -44,7 +44,7 @@ func serve(e *echo.Echo, method, path string, header map[string]string) *httptes
 func TestErrorHandlerLogsUnknownErrorWithCause(t *testing.T) {
 	e, hook := newErrorTestServer(t)
 
-	rec := serve(e, http.MethodGet, "/fail", nil)
+	rec := serveWithHeaders(e, http.MethodGet, "/fail", nil)
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Equal(t, "Internal Server Error", rec.Body.String())
@@ -66,7 +66,7 @@ func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
 		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to update plan").Wrap(errBoom)
 	})
 
-	rec := serve(e, http.MethodPost, "/x", nil)
+	rec := serveWithHeaders(e, http.MethodPost, "/x", nil)
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Equal(t, "Failed to update plan", rec.Body.String())
@@ -77,11 +77,11 @@ func TestErrorHandlerLogsWrappedHTTPErrorCause(t *testing.T) {
 func TestErrorHandlerDoesNotLog4xx(t *testing.T) {
 	e, hook := newErrorTestServer(t)
 
-	rec := serve(e, http.MethodGet, "/bad", nil)
+	rec := serveWithHeaders(e, http.MethodGet, "/bad", nil)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "title is required", rec.Body.String())
 
-	rec = serve(e, http.MethodGet, "/missing", nil)
+	rec = serveWithHeaders(e, http.MethodGet, "/missing", nil)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
 
 	assert.Empty(t, hook.AllEntries())
@@ -91,14 +91,14 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 	e, _ := newErrorTestServer(t)
 
 	t.Run("plain request gets text", func(t *testing.T) {
-		rec := serve(e, http.MethodGet, "/bad", nil)
+		rec := serveWithHeaders(e, http.MethodGet, "/bad", nil)
 		assert.Equal(t, http.StatusBadRequest, rec.Code)
 		assert.Contains(t, rec.Header().Get(echo.HeaderContentType), "text/plain")
 		assert.Empty(t, rec.Header().Get("HX-Trigger"))
 	})
 
 	t.Run("htmx request gets a toast event", func(t *testing.T) {
-		rec := serve(e, http.MethodGet, "/fail", map[string]string{"HX-Request": "true"})
+		rec := serveWithHeaders(e, http.MethodGet, "/fail", map[string]string{"HX-Request": "true"})
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 
 		var trigger map[string]map[string]string
@@ -107,7 +107,7 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 	})
 
 	t.Run("boosted htmx request is treated as plain", func(t *testing.T) {
-		rec := serve(e, http.MethodGet, "/bad", map[string]string{"HX-Request": "true", "HX-Boosted": "true"})
+		rec := serveWithHeaders(e, http.MethodGet, "/bad", map[string]string{"HX-Request": "true", "HX-Boosted": "true"})
 		assert.Empty(t, rec.Header().Get("HX-Trigger"))
 	})
 
@@ -119,7 +119,7 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 			"/api/fail": {http.StatusInternalServerError, "Internal Server Error"},
 			"/api/bad":  {http.StatusBadRequest, "title is required"},
 		} {
-			rec := serve(e, http.MethodGet, path, map[string]string{"HX-Request": "true"})
+			rec := serveWithHeaders(e, http.MethodGet, path, map[string]string{"HX-Request": "true"})
 			assert.Equal(t, want.code, rec.Code, path)
 			assert.Contains(t, rec.Header().Get(echo.HeaderContentType), "application/json", path)
 			var body map[string]string
@@ -129,7 +129,7 @@ func TestErrorHandlerResponseShapes(t *testing.T) {
 	})
 
 	t.Run("HEAD request gets no body", func(t *testing.T) {
-		rec := serve(e, http.MethodHead, "/fail", nil)
+		rec := serveWithHeaders(e, http.MethodHead, "/fail", nil)
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.Empty(t, rec.Body.String())
 	})
@@ -153,7 +153,7 @@ func TestHandlerDatabaseFailureIsLogged(t *testing.T) {
 	})
 	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
 
-	rec := serve(e, http.MethodGet, "/partials/dashboard-stats", map[string]string{"HX-Request": "true"})
+	rec := serveWithHeaders(e, http.MethodGet, "/partials/dashboard-stats", map[string]string{"HX-Request": "true"})
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.Contains(t, rec.Header().Get("HX-Trigger"), "Failed to load weekly stats")
