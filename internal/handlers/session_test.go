@@ -36,10 +36,10 @@ func newSessionAppWithConfig(t *testing.T, cfg config.Config) *sessionApp {
 	db := setupTestDB(t)
 	e := echo.New()
 	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), cfg))
-	e.POST("/auth/sign-in", SignInWithEmailAndPassword(db, cfg, newTestHasher()))
-	e.POST("/auth/sign-out", SignOut(db, cfg))
-	e.POST("/plans/draft/title", UpdateDraftTitle(db))
-	e.POST("/api/draft", APISaveDraft(db))
+	e.POST("/auth/sign-in", (&API{DB: db, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword)
+	e.POST("/auth/sign-out", (&API{DB: db, Config: cfg}).SignOut)
+	e.POST("/plans/draft/title", (&API{DB: db}).UpdateDraftTitle)
+	e.POST("/api/draft", (&API{DB: db}).APISaveDraft)
 	e.GET("/whoami", func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
@@ -266,7 +266,7 @@ func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
 	db := setupTestDB(t)
 	require.NoError(t, db.Migrator().DropTable(&model.Session{}))
 	e := echo.New()
-	e.POST("/auth/sign-out", SignOut(db, config.Config{}))
+	e.POST("/auth/sign-out", (&API{DB: db, Config: config.Config{}}).SignOut)
 
 	req := httptest.NewRequest(http.MethodPost, "/auth/sign-out", nil)
 	req.AddCookie(&http.Cookie{Name: mw.SessionCookieName, Value: "token"})

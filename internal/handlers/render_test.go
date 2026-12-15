@@ -19,7 +19,7 @@ var errTemplate = errors.New("template exploded")
 func newRenderTestServer() (*echo.Echo, *logRecorder) {
 	logger, hook := newLogRecorder()
 	e := echo.New()
-	e.HTTPErrorHandler = ErrorHandler(logger)
+	e.HTTPErrorHandler = (&API{Logger: logger}).ErrorHandler
 	e.GET("/broken", func(c *echo.Context) error {
 		return render(c, http.StatusOK, templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
 			_, _ = io.WriteString(w, "<p>partial page")

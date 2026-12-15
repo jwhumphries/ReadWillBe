@@ -37,7 +37,7 @@ func postSettingsWithCache(t *testing.T, db *gorm.DB, userCache *cache.UserCache
 			return next(c)
 		}
 	})
-	e.POST("/account/settings", UpdateSettings(db, userCache))
+	e.POST("/account/settings", (&API{DB: db, UserCache: userCache}).UpdateSettings)
 
 	req := httptest.NewRequest("POST", "/account/settings", strings.NewReader(form.Encode()))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationForm)

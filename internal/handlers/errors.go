@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -18,42 +17,40 @@ func isHTMX(c *echo.Context) bool {
 
 // ErrorHandler maps errors to responses and logs every 5xx with its cause:
 // JSON under /api, a toast event for htmx, and plain text otherwise.
-func ErrorHandler(logger *slog.Logger) echo.HTTPErrorHandler {
-	return func(c *echo.Context, err error) {
-		code, message := errorStatus(err)
-		req := c.Request()
-		if code >= http.StatusInternalServerError {
-			logger.Error("request failed",
-				"error", err,
-				"status", code,
-				"method", req.Method,
-				"path", req.URL.Path,
-				"requestId", c.Response().Header().Get(echo.HeaderXRequestID))
-		}
-		if resp, _ := echo.UnwrapResponse(c.Response()); resp != nil && resp.Committed {
-			return
-		}
+func (a *API) ErrorHandler(c *echo.Context, err error) {
+	code, message := errorStatus(err)
+	req := c.Request()
+	if code >= http.StatusInternalServerError {
+		a.Logger.Error("request failed",
+			"error", err,
+			"status", code,
+			"method", req.Method,
+			"path", req.URL.Path,
+			"requestId", c.Response().Header().Get(echo.HeaderXRequestID))
+	}
+	if resp, _ := echo.UnwrapResponse(c.Response()); resp != nil && resp.Committed {
+		return
+	}
 
-		var sendErr error
-		switch {
-		case req.Method == http.MethodHead:
-			sendErr = c.NoContent(code)
-		case strings.HasPrefix(req.URL.Path, "/api/"):
-			sendErr = c.JSON(code, map[string]string{"message": message})
-		case isHTMX(c):
-			// htmx dispatches HX-Trigger events even on error responses; the
-			// React Toaster listens for "toast" on window.
-			trigger, _ := json.Marshal(map[string]any{
-				"toast": map[string]string{"message": message, "type": "error"},
-			})
-			c.Response().Header().Set("HX-Trigger", string(trigger))
-			sendErr = c.String(code, message)
-		default:
-			sendErr = c.String(code, message)
-		}
-		if sendErr != nil {
-			logger.Warn("sending error response", "error", sendErr)
-		}
+	var sendErr error
+	switch {
+	case req.Method == http.MethodHead:
+		sendErr = c.NoContent(code)
+	case strings.HasPrefix(req.URL.Path, "/api/"):
+		sendErr = c.JSON(code, map[string]string{"message": message})
+	case isHTMX(c):
+		// htmx dispatches HX-Trigger events even on error responses; the
+		// React Toaster listens for "toast" on window.
+		trigger, _ := json.Marshal(map[string]any{
+			"toast": map[string]string{"message": message, "type": "error"},
+		})
+		c.Response().Header().Set("HX-Trigger", string(trigger))
+		sendErr = c.String(code, message)
+	default:
+		sendErr = c.String(code, message)
+	}
+	if sendErr != nil {
+		a.Logger.Warn("sending error response", "error", sendErr)
 	}
 }
 

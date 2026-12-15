@@ -5,9 +5,7 @@ import (
 	"sort"
 
 	"github.com/labstack/echo/v5"
-	"gorm.io/gorm"
 
-	"readwillbe/internal/config"
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
 	"readwillbe/internal/repository"
@@ -16,35 +14,33 @@ import (
 )
 
 // DashboardHandler renders the dashboard of active and overdue readings.
-func DashboardHandler(cfg config.Config, db *gorm.DB) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		user, ok := mw.GetSessionUser(c)
-		if !ok {
-			return c.Redirect(http.StatusFound, "/auth/sign-in")
-		}
-
-		// Fetch only relevant readings (active today or overdue, excluding future)
-		// using optimized SQL query
-		readings, err := repository.GetDashboardReadings(db.WithContext(c.Request().Context()), user.ID)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load dashboard data").Wrap(err)
-		}
-
-		// Filter to active/overdue readings and group by plan
-		planGroups := groupReadingsByPlan(readings)
-
-		weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
-		}
-
-		monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
-		}
-
-		return render(c, 200, views.Dashboard(cfg, &user, planGroups, weeklyCount, monthlyCount))
+func (a *API) DashboardHandler(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
+
+	// Fetch only relevant readings (active today or overdue, excluding future)
+	// using optimized SQL query
+	readings, err := repository.GetDashboardReadings(a.DB.WithContext(c.Request().Context()), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load dashboard data").Wrap(err)
+	}
+
+	// Filter to active/overdue readings and group by plan
+	planGroups := groupReadingsByPlan(readings)
+
+	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
+	}
+
+	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
+	}
+
+	return render(c, 200, views.Dashboard(a.Config, &user, planGroups, weeklyCount, monthlyCount))
 }
 
 func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
@@ -88,23 +84,21 @@ func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
 }
 
 // DashboardStatsPartial returns just the stats section for HTMX updates
-func DashboardStatsPartial(db *gorm.DB) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		user, ok := mw.GetSessionUser(c)
-		if !ok {
-			return c.NoContent(http.StatusUnauthorized)
-		}
-
-		weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
-		}
-
-		monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(db.WithContext(c.Request().Context()), user.ID)
-		if err != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
-		}
-
-		return render(c, http.StatusOK, partials.DashboardStats(weeklyCount, monthlyCount))
+func (a *API) DashboardStatsPartial(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.NoContent(http.StatusUnauthorized)
 	}
+
+	weeklyCount, err := repository.GetWeeklyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
+	}
+
+	monthlyCount, err := repository.GetMonthlyCompletedReadingsCount(a.DB.WithContext(c.Request().Context()), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
+	}
+
+	return render(c, http.StatusOK, partials.DashboardStats(weeklyCount, monthlyCount))
 }

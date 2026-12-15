@@ -30,7 +30,7 @@ func TestCompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", CompleteReading(db))
+		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -45,7 +45,7 @@ func TestCompleteReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/complete", CompleteReading(db))
+		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/complete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -61,7 +61,7 @@ func TestCompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/complete", CompleteReading(db))
+		e.POST("/reading/:id/complete", (&API{DB: db}).CompleteReading)
 
 		req := httptest.NewRequest("POST", "/reading/99999/complete", nil)
 		rec := httptest.NewRecorder()
@@ -89,7 +89,7 @@ func TestUncompleteReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/uncomplete", UncompleteReading(db))
+		e.POST("/reading/:id/uncomplete", (&API{DB: db}).UncompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -104,7 +104,7 @@ func TestUncompleteReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/uncomplete", UncompleteReading(db))
+		e.POST("/reading/:id/uncomplete", (&API{DB: db}).UncompleteReading)
 
 		req := httptest.NewRequest("POST", fmt.Sprintf("/reading/%d/uncomplete", reading.ID), nil)
 		rec := httptest.NewRecorder()
@@ -127,7 +127,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", UpdateReading(db))
+		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "Genesis 1-3")
@@ -151,7 +151,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", UpdateReading(db))
+		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "")
@@ -171,7 +171,7 @@ func TestUpdateReading(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/reading/:id/update", UpdateReading(db))
+		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "New content")
@@ -185,7 +185,7 @@ func TestUpdateReading(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.POST("/reading/:id/update", UpdateReading(db))
+		e.POST("/reading/:id/update", (&API{DB: db}).UpdateReading)
 
 		form := url.Values{}
 		form.Set("content", "New content")

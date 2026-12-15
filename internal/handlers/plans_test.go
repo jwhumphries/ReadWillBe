@@ -82,7 +82,7 @@ func TestCreatePlan_BackgroundProcessing(t *testing.T) {
 	c.Set(mw.UserKey, user)
 
 	// Invoke handler
-	h := CreatePlan(afero.NewMemMapFs(), db)
+	h := (&API{FS: afero.NewMemMapFs(), DB: db}).CreatePlan
 	err := h(c)
 	assert.NoError(t, err)
 
@@ -134,7 +134,7 @@ invalid-row`
 	c.Set(mw.UserKey, user)
 
 	// Invoke handler
-	h := CreatePlan(afero.NewMemMapFs(), db)
+	h := (&API{FS: afero.NewMemMapFs(), DB: db}).CreatePlan
 	err := h(c)
 	assert.NoError(t, err)
 
@@ -186,7 +186,7 @@ func TestDeletePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.DELETE("/plans/:id", DeletePlan(db))
+		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", fmt.Sprintf("/plans/%d", plan.ID), nil)
 		rec := httptest.NewRecorder()
@@ -206,7 +206,7 @@ func TestDeletePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.DELETE("/plans/:id", DeletePlan(db))
+		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", "/plans/99999", nil)
 		rec := httptest.NewRecorder()
@@ -216,7 +216,7 @@ func TestDeletePlan(t *testing.T) {
 
 	t.Run("unauthenticated request", func(t *testing.T) {
 		e := echo.New()
-		e.DELETE("/plans/:id", DeletePlan(db))
+		e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
 
 		req := httptest.NewRequest("DELETE", fmt.Sprintf("/plans/%d", plan.ID), nil)
 		rec := httptest.NewRecorder()
@@ -238,7 +238,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", RenamePlan(db))
+		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
 
 		form := fmt.Sprintf("title=%s", "New Title")
 		req := httptest.NewRequest("POST", fmt.Sprintf("/plans/%d/rename", plan.ID), strings.NewReader(form))
@@ -259,7 +259,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", RenamePlan(db))
+		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
 
 		form := "title="
 		req := httptest.NewRequest("POST", fmt.Sprintf("/plans/%d/rename", plan.ID), strings.NewReader(form))
@@ -277,7 +277,7 @@ func TestRenamePlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/rename", RenamePlan(db))
+		e.POST("/plans/:id/rename", (&API{DB: db}).RenamePlan)
 
 		form := "title=New Title"
 		req := httptest.NewRequest("POST", "/plans/99999/rename", strings.NewReader(form))
@@ -308,7 +308,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", EditPlan(config.Config{}, db))
+		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, DB: db}).EditPlan)
 
 		// Prepare JSON payload for readings
 		// 1. Update Reading 1
@@ -369,7 +369,7 @@ func TestEditPlan(t *testing.T) {
 				return next(c)
 			}
 		})
-		e.POST("/plans/:id/edit", EditPlan(config.Config{}, db))
+		e.POST("/plans/:id/edit", (&API{Config: config.Config{}, DB: db}).EditPlan)
 
 		form := make(url.Values)
 		form.Set("title", "Updated Title")

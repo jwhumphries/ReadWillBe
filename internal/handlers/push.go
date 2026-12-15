@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
-	"gorm.io/gorm"
 
 	mw "readwillbe/internal/middleware"
 	"readwillbe/internal/model"
@@ -50,81 +49,75 @@ func validatePushSubscription(req PushSubscriptionRequest) error {
 }
 
 // SaveSubscription stores a web push subscription for the user.
-func SaveSubscription(db *gorm.DB) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		user, ok := mw.GetSessionUser(c)
-		if !ok {
-			return c.NoContent(http.StatusUnauthorized)
-		}
-
-		var req PushSubscriptionRequest
-		if err := c.Bind(&req); err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
-		}
-
-		if err := validatePushSubscription(req); err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
-		}
-
-		var count int64
-		db.Model(&model.PushSubscription{}).Where("user_id = ?", user.ID).Count(&count)
-		if count >= MaxSubscriptionsPerUser {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
-		}
-
-		subscription := model.PushSubscription{
-			UserID:   user.ID,
-			Endpoint: req.Endpoint,
-			P256DH:   req.Keys.P256DH,
-			Auth:     req.Keys.Auth,
-		}
-
-		result := db.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
-		if result.Error != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(result.Error)
-		}
-
-		return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})
+func (a *API) SaveSubscription(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.NoContent(http.StatusUnauthorized)
 	}
+
+	var req PushSubscriptionRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
+
+	if err := validatePushSubscription(req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
+
+	var count int64
+	a.DB.Model(&model.PushSubscription{}).Where("user_id = ?", user.ID).Count(&count)
+	if count >= MaxSubscriptionsPerUser {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "maximum subscriptions reached"})
+	}
+
+	subscription := model.PushSubscription{
+		UserID:   user.ID,
+		Endpoint: req.Endpoint,
+		P256DH:   req.Keys.P256DH,
+		Auth:     req.Keys.Auth,
+	}
+
+	result := a.DB.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).FirstOrCreate(&subscription)
+	if result.Error != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save subscription").Wrap(result.Error)
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"status": "subscribed"})
 }
 
 // RemoveSubscription deletes one web push subscription.
-func RemoveSubscription(db *gorm.DB) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		user, ok := mw.GetSessionUser(c)
-		if !ok {
-			return c.NoContent(http.StatusUnauthorized)
-		}
-
-		var req struct {
-			Endpoint string `json:"endpoint"`
-		}
-		if err := c.Bind(&req); err != nil {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
-		}
-
-		result := db.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
-		if result.Error != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(result.Error)
-		}
-
-		return c.JSON(http.StatusOK, map[string]string{"status": "unsubscribed"})
+func (a *API) RemoveSubscription(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.NoContent(http.StatusUnauthorized)
 	}
+
+	var req struct {
+		Endpoint string `json:"endpoint"`
+	}
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
+
+	result := a.DB.Where("user_id = ? AND endpoint = ?", user.ID, req.Endpoint).Delete(&model.PushSubscription{})
+	if result.Error != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscription").Wrap(result.Error)
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"status": "unsubscribed"})
 }
 
 // RemoveAllSubscriptions deletes all of the user's web push subscriptions.
-func RemoveAllSubscriptions(db *gorm.DB) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		user, ok := mw.GetSessionUser(c)
-		if !ok {
-			return c.NoContent(http.StatusUnauthorized)
-		}
-
-		result := db.Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
-		if result.Error != nil {
-			return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(result.Error)
-		}
-
-		return c.JSON(http.StatusOK, map[string]string{"status": "all unsubscribed"})
+func (a *API) RemoveAllSubscriptions(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.NoContent(http.StatusUnauthorized)
 	}
+
+	result := a.DB.Where("user_id = ?", user.ID).Delete(&model.PushSubscription{})
+	if result.Error != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to remove subscriptions").Wrap(result.Error)
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"status": "all unsubscribed"})
 }

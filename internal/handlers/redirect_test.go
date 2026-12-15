@@ -32,8 +32,8 @@ func mutationRouter(t *testing.T, db *gorm.DB, user *model.User) (*echo.Echo, *h
 	e.Pre(mw.MethodOverride())
 	e.Use(mw.UserMiddleware(db, cache.NewUserCache(time.Minute), config.Config{}))
 	e.GET("/plans", func(c *echo.Context) error { return c.String(http.StatusOK, "plans") })
-	e.DELETE("/plans/draft", DeleteDraft(db))
-	e.DELETE("/plans/:id", DeletePlan(db))
+	e.DELETE("/plans/draft", (&API{DB: db}).DeleteDraft)
+	e.DELETE("/plans/:id", (&API{DB: db}).DeletePlan)
 	return e, &http.Cookie{Name: mw.SessionCookieName, Value: token}
 }
 
