@@ -30,6 +30,7 @@ func (r *recordingEmailService) SendDailyDigest(user model.User, _ []model.Readi
 func (r *recordingEmailService) SendTestEmail(string) error { return nil }
 
 func setupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
 	safeName := strings.ReplaceAll(t.Name(), "/", "_")
 	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", safeName)
 	db, err := gorm.Open(gormlite.Open(dsn), &gorm.Config{})

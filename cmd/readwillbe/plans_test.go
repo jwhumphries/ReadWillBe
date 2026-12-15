@@ -23,6 +23,7 @@ import (
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
 	// Use a unique name for each test to ensure isolation and prevent flaky tests
 	// caused by shared in-memory database state.
 	// We sanitize the test name to be safe for URI usage.

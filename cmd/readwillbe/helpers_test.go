@@ -19,6 +19,7 @@ func newTestHasher() *auth.Hasher {
 }
 
 func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *model.User {
+	t.Helper()
 	hash, err := newTestHasher().Hash(password)
 	require.NoError(t, err)
 
@@ -36,6 +37,7 @@ func createTestUser(t *testing.T, db *gorm.DB, email string, password string) *m
 }
 
 func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *model.Plan {
+	t.Helper()
 	plan := &model.Plan{
 		Title:  title,
 		UserID: user.ID,
@@ -49,6 +51,7 @@ func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *
 }
 
 func createTestReading(t *testing.T, db *gorm.DB, plan *model.Plan, content string, date time.Time) *model.Reading {
+	t.Helper()
 	reading := &model.Reading{
 		PlanID:   plan.ID,
 		Content:  content,

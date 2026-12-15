@@ -15,6 +15,7 @@ import (
 )
 
 func setupTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
 	safeName := strings.ReplaceAll(t.Name(), "/", "_")
 	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", safeName)
 	db, err := gorm.Open(gormlite.Open(dsn), &gorm.Config{})
@@ -35,6 +36,7 @@ func setupTestDB(t *testing.T) *gorm.DB {
 }
 
 func createTestUser(t *testing.T, db *gorm.DB, email, password string) *model.User {
+	t.Helper()
 	user := &model.User{
 		Email:    email,
 		Name:     "Test User",
@@ -46,6 +48,7 @@ func createTestUser(t *testing.T, db *gorm.DB, email, password string) *model.Us
 }
 
 func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *model.Plan {
+	t.Helper()
 	plan := &model.Plan{
 		Title:  title,
 		UserID: user.ID,
@@ -57,6 +60,7 @@ func createTestPlan(t *testing.T, db *gorm.DB, user *model.User, title string) *
 }
 
 func createTestReading(t *testing.T, db *gorm.DB, plan *model.Plan, content string, date time.Time) *model.Reading {
+	t.Helper()
 	reading := &model.Reading{
 		PlanID:   plan.ID,
 		Content:  content,

@@ -27,6 +27,7 @@ type sessionApp struct {
 }
 
 func newSessionApp(t *testing.T) *sessionApp {
+	t.Helper()
 	db := setupTestDB(t)
 	cfg := config.Config{}
 	e := echo.New()
