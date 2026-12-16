@@ -338,3 +338,11 @@ func TestHandlerErrorsUseTheErrorHandler(t *testing.T) {
 		}
 	})
 }
+
+func TestWrappedHTTPErrorKeepsItsStatus(t *testing.T) {
+	he := echo.NewHTTPError(http.StatusRequestEntityTooLarge, "too large")
+	code, msg := errorStatus(fmt.Errorf("saving: %w", he))
+	if code != http.StatusRequestEntityTooLarge || msg != "too large" {
+		t.Errorf("errorStatus = %d %q, want %d %q", code, msg, http.StatusRequestEntityTooLarge, "too large")
+	}
+}

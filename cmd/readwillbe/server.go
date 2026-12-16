@@ -218,7 +218,6 @@ func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
 	e.GET("/api/notifications/count", api.APINotificationCount)
 	e.GET("/api/notifications/readings", api.APINotificationReadings)
 	e.GET("/api/plans/:id/status", api.APIPlanStatus)
-	e.PUT("/api/plans/draft", api.APISaveDraft, generalRateLimiter)
 	e.POST("/api/push/subscribe", api.SaveSubscription, generalRateLimiter)
 	e.POST("/api/push/unsubscribe", api.RemoveSubscription, generalRateLimiter)
 	e.POST("/api/push/unsubscribe-all", api.RemoveAllSubscriptions, generalRateLimiter)
