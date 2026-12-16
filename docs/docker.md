@@ -5,7 +5,6 @@ This guide explains how to configure and run the ReadWillBe container using Dock
 ## Prerequisites
 
 - Docker installed
-- A generated cookie secret (minimum 32 characters)
 
 ## Configuration Methods
 
@@ -15,16 +14,21 @@ You can configure the application using environment variables or a configuration
 
 Environment variables must be prefixed with `READWILLBE_`.
 
-| Variable                   | Description                                       | Default               | Required |
-| -------------------------- | ------------------------------------------------- | --------------------- | :------: |
-| `READWILLBE_COOKIE_SECRET` | Secret for session cookies (min 32 chars)         | -                     |   Yes    |
-| `READWILLBE_PORT`          | Port to listen on                                 | `3000`                |    No    |
-| `READWILLBE_DB_PATH`       | Path to SQLite database                           | `./tmp/readwillbe.db` |    No    |
-| `READWILLBE_LOG_LEVEL`     | Logging level (`debug`, `info`, `warn`, `error`)  | `info`                |    No    |
-| `READWILLBE_ALLOW_SIGNUP`  | Allow new user registration                       | `false`               |    No    |
-| `READWILLBE_SEED_DB`       | Seed database with initial data                   | `false`               |    No    |
-| `READWILLBE_HOSTNAME`      | Public base URL (e.g. `https://read.example.com`) | -                     |    No    |
-| `TZ`                       | Timezone (e.g., `America/New_York`)               | -                     |    No    |
+| Variable                       | Description                                       | Default               | Required |
+| ------------------------------ | ------------------------------------------------- | --------------------- | :------: |
+| `READWILLBE_PORT`              | Port to listen on                                 | `:8080`               |    No    |
+| `READWILLBE_DB_PATH`           | Path to SQLite database                           | `./tmp/readwillbe.db` |    No    |
+| `READWILLBE_LOG_LEVEL`         | Logging level (`debug`, `info`, `warn`, `error`)  | `info`                |    No    |
+| `READWILLBE_ALLOW_SIGNUP`      | Allow new user registration                       | `true`                |    No    |
+| `READWILLBE_SEED_DB`           | Seed sample data (dev builds only)                | `false`               |    No    |
+| `READWILLBE_HOSTNAME`          | Public base URL (e.g. `https://read.example.com`) | -                     |    No    |
+| `READWILLBE_SECURE_COOKIES`    | Mark cookies Secure; set when served over https   | `false`               |    No    |
+| `READWILLBE_VAPID_PUBLIC_KEY`  | Web push public key (see README)                  | -                     |    No    |
+| `READWILLBE_VAPID_PRIVATE_KEY` | Web push private key                              | -                     |    No    |
+| `TZ`                           | Timezone (e.g., `America/New_York`)               | -                     |    No    |
+
+The `readwillbe.yaml` at the repo root (port 3000, signup off) applies only
+when the binary runs from the repo root.
 
 #### Email Configuration (Optional)
 
@@ -49,22 +53,16 @@ inside each digest email will not resolve.
 #### Example `docker run`
 
 ```bash
-# Generate a secret
-SECRET=$(openssl rand -base64 32)
-
 docker run -d \
   -p 8080:8080 \
-  -e READWILLBE_PORT=":8080" \
-  -e READWILLBE_COOKIE_SECRET="$SECRET" \
-  -e READWILLBE_ALLOW_SIGNUP="true" \
   -v $(pwd)/data:/data \
   -e READWILLBE_DB_PATH="/data/readwillbe.db" \
-  readwillbe:latest
+  ghcr.io/jwhumphries/readwillbe:vX.Y.Z
 ```
 
 ### Method 2: Configuration File
 
-You can mount a `readwillbe.yaml` file into the container.
+Mount a `readwillbe.yaml` file into the container and pass it with `--config`.
 
 1.  **Create `readwillbe.yaml`**:
 
@@ -72,7 +70,6 @@ You can mount a `readwillbe.yaml` file into the container.
     port: ':8080'
     log_level: 'info'
     db_path: '/data/readwillbe.db'
-    cookie_secret: 'YOUR_GENERATED_SECRET_HERE'
     allow_signup: true
     ```
 
@@ -81,7 +78,7 @@ You can mount a `readwillbe.yaml` file into the container.
     ```bash
     docker run -d \
       -p 8080:8080 \
-      -v $(pwd)/readwillbe.yaml:/app/readwillbe.yaml \
+      -v $(pwd)/readwillbe.yaml:/config/readwillbe.yaml:ro \
       -v $(pwd)/data:/data \
-      readwillbe:latest
+      ghcr.io/jwhumphries/readwillbe:vX.Y.Z --config /config/readwillbe.yaml
     ```

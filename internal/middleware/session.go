@@ -2,29 +2,58 @@ package middleware
 
 import (
 	"net/http"
+	"time"
 
-	"readwillbe/internal/model"
+	"github.com/labstack/echo/v5"
 
-	"github.com/gorilla/sessions"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
-// Session and context keys used by the middleware package.
+// Session cookie and context keys used by the middleware package.
 const (
-	SessionKey             = "session"
-	UserKey                = "session-user"
-	SessionUserIDKey       = "userid"
-	SessionLastSeenKey     = "last_seen"
-	SessionRefreshInterval = 3600
+	SessionCookieName = "readwillbe_session"
+	SessionDuration   = 30 * 24 * time.Hour
+	// SessionRenewAfter is how long after its last renewal a session is
+	// extended again, so active use costs at most one write per hour.
+	SessionRenewAfter = time.Hour
+	UserKey           = "session-user"
+	sessionKey        = "session"
 )
 
-// GetSecureSessionOptions returns gorilla/sessions options with secure defaults
-// (HttpOnly, SameSite=Strict, Secure in production) for the given config.
-func GetSecureSessionOptions(cfg model.Config) *sessions.Options {
-	return &sessions.Options{
+// SetSessionCookie writes the session token cookie.
+func SetSessionCookie(c *echo.Context, token string, secure bool) {
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows the secure_cookies config, false only for plain-HTTP local dev
+		Name:     SessionCookieName,
+		Value:    token,
 		Path:     "/",
-		MaxAge:   3600 * 24, // 24 hours
+		MaxAge:   int(SessionDuration.Seconds()),
 		HttpOnly: true,
-		Secure:   cfg.IsProduction(),
-		SameSite: http.SameSiteStrictMode,
-	}
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// needsRenewal reports whether a session last renewed more than
+// [SessionRenewAfter] ago should slide forward to now+[SessionDuration].
+func needsRenewal(expiresAt, now time.Time) bool {
+	return expiresAt.Sub(now) < SessionDuration-SessionRenewAfter
+}
+
+// ClearSessionCookie expires the session token cookie.
+func ClearSessionCookie(c *echo.Context, secure bool) {
+	c.SetCookie(&http.Cookie{ //nolint:gosec // G124: Secure follows the secure_cookies config, false only for plain-HTTP local dev
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// GetSession returns the session [UserMiddleware] loaded for this request.
+func GetSession(c *echo.Context) (*model.Session, bool) {
+	sess, ok := c.Get(sessionKey).(*model.Session)
+	return sess, ok
 }

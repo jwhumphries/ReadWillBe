@@ -2,10 +2,11 @@
 package cache
 
 import (
+	"context"
 	"sync"
 	"time"
 
-	"readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/model"
 )
 
 type cachedUser struct {
@@ -19,22 +20,24 @@ type UserCache struct {
 	ttl   time.Duration
 }
 
-// NewUserCache creates a new user cache with the given TTL and cleanup interval.
-// It starts a background goroutine to clean up expired entries.
-func NewUserCache(ttl time.Duration, cleanupInterval time.Duration) *UserCache {
-	uc := &UserCache{
-		ttl: ttl,
-	}
+// NewUserCache creates a new user cache with the given TTL. Expired entries
+// are never returned; [UserCache.RunCleanup] also evicts them from memory.
+func NewUserCache(ttl time.Duration) *UserCache {
+	return &UserCache{ttl: ttl}
+}
 
-	go func() {
-		t := time.NewTicker(cleanupInterval)
-		defer t.Stop()
-		for range t.C {
-			uc.cleanup()
+// RunCleanup evicts expired entries every interval until ctx is done.
+func (c *UserCache) RunCleanup(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			c.cleanup()
 		}
-	}()
-
-	return uc
+	}
 }
 
 func (c *UserCache) cleanup() {

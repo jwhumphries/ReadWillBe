@@ -1,0 +1,115 @@
+image:
+  repository: ghcr.io/jwhumphries/readwillbe
+  # Stamped with the pushed digest by the release workflow; wins over tag.
+  digest: ""
+  # Used only when digest is empty; defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Runs the binary directly. The image entrypoint chowns /data as root for fly
+# volumes; here fsGroup makes the volume writable for the non-root user.
+command: ["/usr/local/bin/readwillbe"]
+
+# Plain environment variables. Config keys are documented in docs/docker.md.
+# READWILLBE_DB_PATH is set from persistence.path.
+env:
+  READWILLBE_PORT: ":8080"
+  READWILLBE_LOG_LEVEL: info
+  READWILLBE_ALLOW_SIGNUP: "true"
+  READWILLBE_SEED_DB: "false"
+  # Public base URL, scheme included, used for links in notification email and
+  # push payloads. Set this to your ingress host, e.g. "https://read.example.com".
+  READWILLBE_HOSTNAME: "http://localhost:8080"
+  READWILLBE_SECURE_COOKIES: "true"
+  # The notification worker compares each user's notification time against it.
+  TZ: America/New_York
+
+# Name of a Secret whose keys all become environment variables (envFrom).
+existingSecret: ""
+
+# VAPID and email credentials, read by key from secrets.existingSecret or,
+# when that is empty, from a Secret this chart renders from the values below.
+# Keys, all optional: vapid-public-key, vapid-private-key, smtp-password,
+# resend-api-key.
+secrets:
+  existingSecret: ""
+  vapidPublicKey: ""
+  vapidPrivateKey: ""
+  smtpPassword: ""
+  resendApiKey: ""
+
+# Set provider to "smtp" or "resend" to send notification email.
+email:
+  provider: ""
+  smtp:
+    host: ""
+    port: 587
+    username: ""
+    from: "" # e.g. "ReadWillBe <noreply@example.com>"
+    tls: starttls # none, starttls or tls
+  resend:
+    from: "" # e.g. "ReadWillBe <noreply@example.com>"
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+
+# 10001 is the app user in the release image.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: readwillbe.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: readwillbe-tls
+  #    hosts: [readwillbe.example.com]
+
+# sqlite lives in path: one replica, ReadWriteOnce, Recreate on upgrade.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 1Gi
+  path: /data
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

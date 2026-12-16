@@ -3,73 +3,69 @@
 package middleware
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
-	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
-	"gorm.io/gorm"
 
-	"readwillbe/internal/cache"
-	"readwillbe/internal/model"
-	"readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/repository"
 )
 
-// UserMiddleware returns Echo middleware that resolves the session user from db
-// (with a userCache fast path) and stores it on the request context.
-func UserMiddleware(db *gorm.DB, userCache *cache.UserCache, cfg model.Config) echo.MiddlewareFunc {
+// UserMiddleware returns Echo middleware that resolves the session cookie to a
+// database session and its user (with a userCache fast path), and stores both
+// on the request context. Unknown or expired tokens clear the cookie. Sessions
+// slide: once [SessionRenewAfter] has passed since the last renewal, expiry
+// moves to now+[SessionDuration] and the cookie is reissued to match.
+func UserMiddleware(repo *repository.Repo, userCache *cache.UserCache, cfg config.Config) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
-			sess, err := session.Get(SessionKey, c)
-			if err != nil {
-				logrus.Warnf("Failed to get session: %v", err)
+			cookie, err := c.Request().Cookie(SessionCookieName)
+			if err != nil || cookie.Value == "" {
 				return next(c)
 			}
-			if sess.Values[SessionUserIDKey] != nil {
-				userID, ok := sess.Values[SessionUserIDKey].(uint)
-				if !ok {
+
+			ctx := c.Request().Context()
+			sess, err := repo.SessionByToken(ctx, cookie.Value)
+			if err != nil {
+				if errors.Is(err, repository.ErrNotFound) {
+					ClearSessionCookie(c, cfg.SecureCookies)
 					return next(c)
 				}
+				return fmt.Errorf("getting session: %w", err)
+			}
 
-				user, found := userCache.Get(userID)
-				if !found {
-					var err error
-					user, err = repository.GetUserByID(db.WithContext(c.Request().Context()), userID)
-					if err != nil {
-						if errors.Is(err, gorm.ErrRecordNotFound) {
-							delete(sess.Values, SessionUserIDKey)
-							_ = sess.Save(c.Request(), c.Response())
-							return next(c)
+			user, found := userCache.Get(sess.UserID)
+			if !found {
+				user, err = repo.UserByID(ctx, sess.UserID)
+				if err != nil {
+					if errors.Is(err, repository.ErrNotFound) {
+						if err := repo.DeleteSession(ctx, cookie.Value); err != nil {
+							c.Logger().Warn("deleting session of missing user", "error", err)
 						}
-						return errors.Wrap(err, "getting user by id")
+						ClearSessionCookie(c, cfg.SecureCookies)
+						return next(c)
 					}
-					userCache.Set(user)
+					return fmt.Errorf("getting user by id: %w", err)
 				}
+				userCache.Set(user)
+			}
 
-				c.Set(UserKey, user)
-
-				shouldSave := false
-
-				if sess.Values[SessionUserIDKey] != user.ID {
-					sess.Values[SessionUserIDKey] = user.ID
-					shouldSave = true
-				}
-
-				lastSeen, ok := sess.Values[SessionLastSeenKey].(int64)
-				now := time.Now().Unix()
-				if !ok || now-lastSeen > SessionRefreshInterval {
-					sess.Values[SessionLastSeenKey] = now
-					shouldSave = true
-				}
-
-				if shouldSave {
-					sess.Options = GetSecureSessionOptions(cfg)
-					if err := sess.Save(c.Request(), c.Response()); err != nil {
-						return errors.Wrap(err, "saving session")
-					}
+			if now := time.Now(); needsRenewal(sess.ExpiresAt, now) {
+				expiresAt := now.Add(SessionDuration)
+				if err := repo.ExtendSession(ctx, sess.ID, expiresAt); err != nil {
+					c.Logger().Warn("extending session", "sessionId", sess.ID, "error", err)
+				} else {
+					sess.ExpiresAt = expiresAt
+					SetSessionCookie(c, cookie.Value, cfg.SecureCookies)
 				}
 			}
+
+			c.Set(sessionKey, &sess)
+			c.Set(UserKey, user)
 			return next(c)
 		}
 	}
@@ -84,7 +80,7 @@ func GetSessionUser(c *echo.Context) (model.User, bool) {
 		if !ok {
 			return model.User{}, false
 		}
-		logrus.Debugf("Found session user ID=%d", user.ID)
+		c.Logger().Debug("found session user", "userId", user.ID)
 		return user, true
 	}
 	return model.User{}, false

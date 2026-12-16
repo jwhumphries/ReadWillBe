@@ -1,0 +1,143 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "readwillbe.fullname" . }}
+  labels:
+    {{- include "readwillbe.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  selector:
+    matchLabels:
+      {{- include "readwillbe.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "readwillbe.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "readwillbe.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: {{ .Chart.Name }}
+          image: {{ include "readwillbe.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            {{- range $key, $val := .Values.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+            - name: READWILLBE_DB_PATH
+              value: "{{ .Values.persistence.path }}/readwillbe.db"
+            - name: READWILLBE_VAPID_PUBLIC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "readwillbe.secretName" . }}
+                  key: vapid-public-key
+                  optional: true
+            - name: READWILLBE_VAPID_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "readwillbe.secretName" . }}
+                  key: vapid-private-key
+                  optional: true
+            {{- with .Values.email.provider }}
+            - name: READWILLBE_EMAIL_PROVIDER
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq .Values.email.provider "smtp" }}
+            - name: READWILLBE_SMTP_HOST
+              value: {{ .Values.email.smtp.host | quote }}
+            - name: READWILLBE_SMTP_PORT
+              value: {{ .Values.email.smtp.port | quote }}
+            - name: READWILLBE_SMTP_USERNAME
+              value: {{ .Values.email.smtp.username | quote }}
+            - name: READWILLBE_SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "readwillbe.secretName" . }}
+                  key: smtp-password
+                  optional: true
+            - name: READWILLBE_SMTP_FROM
+              value: {{ .Values.email.smtp.from | quote }}
+            - name: READWILLBE_SMTP_TLS
+              value: {{ .Values.email.smtp.tls | quote }}
+            {{- end }}
+            {{- if eq .Values.email.provider "resend" }}
+            - name: READWILLBE_RESEND_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "readwillbe.secretName" . }}
+                  key: resend-api-key
+                  optional: true
+            - name: READWILLBE_RESEND_FROM
+              value: {{ .Values.email.resend.from | quote }}
+            {{- end }}
+          {{- with .Values.existingSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . }}
+          {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.persistence.path }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "readwillbe.fullname" .) }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

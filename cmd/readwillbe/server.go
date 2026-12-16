@@ -1,93 +1,133 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"net"
 	"net/http"
-	"strings"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 	"time"
 
-	"github.com/a-h/templ"
-	"github.com/gorilla/sessions"
-	"github.com/labstack/echo-contrib/v5/session"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
-	"github.com/pkg/errors"
-	"github.com/sirupsen/logrus"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"golang.org/x/time/rate"
 
-	"readwillbe/internal/cache"
-	mw "readwillbe/internal/middleware"
-	"readwillbe/internal/model"
-	"readwillbe/internal/service/push"
-	"readwillbe/static"
-
-	sqlite "github.com/ncruces/go-sqlite3/gormlite"
-	"gorm.io/gorm"
+	"github.com/jwhumphries/readwillbe/internal/auth"
+	"github.com/jwhumphries/readwillbe/internal/cache"
+	"github.com/jwhumphries/readwillbe/internal/config"
+	"github.com/jwhumphries/readwillbe/internal/handlers"
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/repository"
+	"github.com/jwhumphries/readwillbe/internal/service/push"
+	"github.com/jwhumphries/readwillbe/internal/static"
 )
 
-func render(ctx *echo.Context, status int, t templ.Component) error {
-	ctx.Response().WriteHeader(status)
-
-	err := t.Render(ctx.Request().Context(), ctx.Response())
+func runServer(cmd *cobra.Command, appFS afero.Fs, cfgFile string) error {
+	cfg, err := config.Load(appFS, cfgFile, cmd.Flags())
 	if err != nil {
-		logrus.Errorf("Failed to render template: %v", err)
-		return ctx.String(http.StatusInternalServerError, "failed to render response template")
+		return fmt.Errorf("loading config: %w", err)
 	}
+	logger := newLogger(cfg.Level())
 
-	return nil
-}
-
-func runServer(_ *cobra.Command, _ []string) error {
-	configureLogging()
-
-	tz := viper.GetString("tz")
-	if tz != "" {
-		loc, err := time.LoadLocation(tz)
+	if cfg.TZ != "" {
+		loc, err := time.LoadLocation(cfg.TZ)
 		if err != nil {
-			return errors.Wrap(err, "failed to load timezone")
+			return fmt.Errorf("loading timezone: %w", err)
 		}
 		time.Local = loc
 	}
 
-	cfg, err := model.ConfigFromViper()
+	repo, err := repository.Open(cfg.DBPath, logger)
 	if err != nil {
-		return errors.Wrap(err, "loading config from viper")
+		return fmt.Errorf("opening database: %w", err)
 	}
-
-	e := echo.New()
-
-	// Disable caching for static assets in dev mode
-	if !cfg.IsProduction() {
-		e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-			return func(c *echo.Context) error {
-				if strings.HasPrefix(c.Request().URL.Path, "/static/") {
-					c.Response().Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
-					c.Response().Header().Set("Pragma", "no-cache")
-					c.Response().Header().Set("Expires", "0")
-				}
-				return next(c)
-			}
-		})
-	}
-
-	e.StaticFS("/static", static.FS)
-	e.GET("/serviceWorker.js", func(c *echo.Context) error {
-		data, readErr := fs.ReadFile(static.FS, "serviceWorker.js")
-		if readErr != nil {
-			return readErr
+	defer func() {
+		if err := repo.Close(); err != nil {
+			logger.Warn("closing database", "error", err)
 		}
-		return c.Blob(http.StatusOK, "application/javascript", data)
-	})
+	}()
 
-	origErrHandler := e.HTTPErrorHandler
-	e.HTTPErrorHandler = func(c *echo.Context, err error) {
-		logrus.Error(err)
-		origErrHandler(c, err)
+	if cfg.SeedDB {
+		if err := seedDatabase(cmd.Context(), logger, repo, appFS); err != nil {
+			return fmt.Errorf("seeding database: %w", err)
+		}
 	}
+
+	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	var jobs sync.WaitGroup
+	defer func() {
+		stop()
+		jobs.Wait()
+	}()
+
+	jobs.Go(func() { push.RunNotificationWorker(ctx, logger, cfg, repo) })
+
+	jobs.Go(func() { purgeExpiredSessions(ctx, logger, repo) })
+
+	userCache := cache.NewUserCache(5 * time.Minute)
+	jobs.Go(func() { userCache.RunCleanup(ctx, 10*time.Minute) })
+
+	assets, err := static.Tags(static.Entries()...)
+	if err != nil {
+		return fmt.Errorf("frontend assets: %w", err)
+	}
+	dist, err := static.Dist()
+	if err != nil {
+		return fmt.Errorf("opening embedded frontend: %w", err)
+	}
+
+	api := &handlers.API{
+		Logger:    logger,
+		Config:    cfg,
+		Repo:      repo,
+		FS:        appFS,
+		UserCache: userCache,
+		Hasher:    auth.NewDefaultHasher(),
+		Jobs:      handlers.NewJobs(ctx, &jobs),
+		Assets:    assets,
+	}
+	e, err := newServer(api, dist)
+	if err != nil {
+		return err
+	}
+
+	return echo.StartConfig{
+		Address:         cfg.Port,
+		GracefulTimeout: 10 * time.Second,
+		ListenerAddrFunc: func(net.Addr) {
+			static.Ready(ctx, logger, cfg.DevReloadURL)
+		},
+	}.Start(ctx, e)
+}
+
+// newServer builds Echo with its middleware and the one route table. dist
+// is the Vite build; it has no side effects, so tests build it too.
+func newServer(api *handlers.API, dist fs.FS) (*echo.Echo, error) {
+	cfg := api.Config
+	e := echo.New()
+	e.Logger = api.Logger
+
+	assets, err := static.AssetHandler(dist)
+	if err != nil {
+		return nil, fmt.Errorf("frontend assets: %w", err)
+	}
+	getOrHead := []string{http.MethodGet, http.MethodHead}
+	e.Match(getOrHead, static.Base+"assets/*", echo.WrapHandler(assets))
+	e.Match(getOrHead, "/serviceWorker.js", echo.WrapHandler(static.ServiceWorkerHandler()))
+	icons, err := static.IconHandler()
+	if err != nil {
+		return nil, fmt.Errorf("notification icons: %w", err)
+	}
+	e.Match(getOrHead, static.IconsPath+"*", echo.WrapHandler(icons))
+
+	e.HTTPErrorHandler = api.ErrorHandler
 
 	e.Use(middleware.RequestID())
 	e.Use(middleware.BodyLimit(11 * 1024 * 1024)) // 11MB
@@ -105,33 +145,23 @@ func runServer(_ *cobra.Command, _ []string) error {
 		ContentTypeNosniff:    "nosniff",
 		XFrameOptions:         "DENY",
 		HSTSMaxAge:            31536000,
-		ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'",
+		ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'",
 		ReferrerPolicy:        "strict-origin-when-cross-origin",
 	}))
-	if cfg.IsProduction() {
-		e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
-			Level:     5,
-			MinLength: 1400,
-			Skipper:   middleware.DefaultSkipper,
-		}))
+	if !static.Dev {
+		e.Use(middleware.GzipWithConfig(middleware.GzipConfig{Level: 5, MinLength: 1400}))
 	}
 
-	e.Use(middleware.CSRFWithConfig(middleware.CSRFConfig{
-		TokenLookup:    "form:_csrf,header:X-CSRF-Token",
+	csrf, err := middleware.CSRFConfig{
 		CookiePath:     "/",
-		CookieSecure:   cfg.IsProduction(),
-		CookieHTTPOnly: false, // Must be false so JavaScript can read the token for AJAX requests
-		CookieSameSite: http.SameSiteStrictMode,
-		Skipper: func(c *echo.Context) bool {
-			return c.Path() == "/healthz"
-		},
-		ErrorHandler: func(c *echo.Context, _ error) error {
-			if cfg.IsProduction() && c.Request().TLS == nil {
-				logrus.Error("CSRF validation failed: secure cookies are enabled (GO_ENV=production) but request is not HTTPS. Either use HTTPS or set GO_ENV to something other than 'production' or 'prod'")
-			}
-			return echo.NewHTTPError(http.StatusForbidden, "invalid csrf token")
-		},
-	}))
+		CookieSameSite: http.SameSiteLaxMode,
+		CookieSecure:   cfg.SecureCookies,
+		CookieHTTPOnly: true,
+	}.ToMiddleware()
+	if err != nil {
+		return nil, fmt.Errorf("csrf middleware: %w", err)
+	}
+	e.Use(csrf)
 
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		LogStatus: true,
@@ -140,48 +170,15 @@ func runServer(_ *cobra.Command, _ []string) error {
 		Skipper: func(c *echo.Context) bool {
 			return c.Request().URL.Path == "/healthz"
 		},
-		LogValuesFunc: func(_ *echo.Context, v middleware.RequestLoggerValues) error {
-			fmt.Printf("method=%s, uri=%s, status=%d\n", v.Method, v.URI, v.Status)
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			api.Logger.InfoContext(c.Request().Context(), "request", "method", v.Method, "uri", v.URI, "status", v.Status)
 			return nil
 		},
 	}))
 
-	db, err := gorm.Open(sqlite.Open(cfg.DBPath), &gorm.Config{})
-	if err != nil {
-		return errors.Wrap(err, "failed to connect database")
-	}
+	e.Use(mw.UserMiddleware(api.Repo, api.UserCache, cfg))
 
-	sqlDB, err := db.DB()
-	if err != nil {
-		return errors.Wrap(err, "failed to get underlying sql.DB")
-	}
-
-	sqlDB.SetMaxIdleConns(1)
-	sqlDB.SetMaxOpenConns(1)
-	sqlDB.SetConnMaxLifetime(time.Hour)
-
-	if err := migrateDB(db); err != nil {
-		return errors.Wrap(err, "failed to migrate")
-	}
-
-	if cfg.SeedDB {
-		appFS := afero.NewOsFs()
-		if err := seedDatabase(db, appFS); err != nil {
-			return errors.Wrap(err, "seeding database")
-		}
-	}
-
-	_ = push.StartNotificationWorker(cfg, db)
-
-	store := sessions.NewCookieStore(cfg.CookieSecret)
-	store.Options = mw.GetSecureSessionOptions(cfg)
-	e.Use(session.Middleware(store))
-	userCache := cache.NewUserCache(5*time.Minute, 10*time.Minute)
-	e.Use(mw.UserMiddleware(db, userCache, cfg))
-
-	appFS := afero.NewOsFs()
-
-	e.GET("/", dashboardHandler(cfg, db))
+	e.GET("/", api.DashboardHandler)
 	e.GET("/healthz", func(c *echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})
@@ -189,64 +186,67 @@ func runServer(_ *cobra.Command, _ []string) error {
 	authRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(5))))
 	generalRateLimiter := middleware.RateLimiter(middleware.NewRateLimiterMemoryStore(float64(rate.Limit(30))))
 
-	e.GET("/auth/sign-in", signIn(cfg))
-	e.POST("/auth/sign-in", signInWithEmailAndPassword(db, cfg), authRateLimiter)
+	e.GET("/auth/sign-in", api.SignIn)
+	e.POST("/auth/sign-in", api.SignInWithEmailAndPassword, authRateLimiter)
 	if cfg.AllowSignup {
-		e.GET("/auth/sign-up", signUp(cfg))
-		e.POST("/auth/sign-up", signUpWithEmailAndPassword(db, cfg), authRateLimiter)
+		e.GET("/auth/sign-up", api.SignUp)
+		e.POST("/auth/sign-up", api.SignUpWithEmailAndPassword, authRateLimiter)
 	}
-	e.POST("/auth/sign-out", signOut(), generalRateLimiter)
+	e.POST("/auth/sign-out", api.SignOut, generalRateLimiter)
 
-	e.GET("/dashboard", dashboardHandler(cfg, db))
-	e.GET("/partials/dashboard-stats", dashboardStatsPartial(db))
-	e.GET("/history", historyHandler(cfg, db))
-	e.GET("/plans", plansListHandler(cfg, db))
-	e.GET("/plans/create", createPlanForm(cfg, db))
-	e.POST("/plans/create", createPlan(appFS, db), generalRateLimiter)
-	e.GET("/plans/create-manual", manualPlanForm(cfg))
-	e.POST("/plans/create-manual", createManualPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/draft/title", updateDraftTitle(), generalRateLimiter)
-	e.POST("/plans/draft/reading", addDraftReading(), generalRateLimiter)
-	e.GET("/plans/draft/reading/:id", getDraftReading())
-	e.GET("/plans/draft/reading/:id/edit", getDraftReadingEdit())
-	e.PUT("/plans/draft/reading/:id", updateDraftReading(), generalRateLimiter)
-	e.DELETE("/plans/draft/reading/:id", deleteDraftReading(), generalRateLimiter)
-	e.DELETE("/plans/draft", deleteDraft(), generalRateLimiter)
-	e.GET("/plans/:id/edit", editPlanForm(cfg, db))
-	e.POST("/plans/:id/edit", editPlan(cfg, db), generalRateLimiter)
-	e.POST("/plans/:id/rename", renamePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id", deletePlan(db), generalRateLimiter)
-	e.DELETE("/plans/:id/readings/:reading_id", deleteReading(db), generalRateLimiter)
-	e.GET("/account", accountHandler(cfg, db))
-	e.POST("/account/settings", updateSettings(db, userCache), generalRateLimiter)
-	e.POST("/account/test-email", sendTestEmailHandler(cfg), generalRateLimiter)
+	e.GET("/dashboard", api.DashboardHandler)
+	e.GET("/partials/dashboard-stats", api.DashboardStatsPartial)
+	e.GET("/history", api.HistoryHandler)
+	e.GET("/plans", api.PlansListHandler)
+	e.GET("/plans/create", api.CreatePlanForm)
+	e.POST("/plans/create", api.CreatePlan, generalRateLimiter)
+	e.GET("/plans/create-manual", api.ManualPlanForm)
+	e.POST("/plans/create-manual", api.CreateManualPlan, generalRateLimiter)
+	e.GET("/plans/:id/edit", api.EditPlanForm)
+	e.POST("/plans/:id/edit", api.EditPlan, generalRateLimiter)
+	e.POST("/plans/:id/rename", api.RenamePlan, generalRateLimiter)
+	e.DELETE("/plans/:id", api.DeletePlan, generalRateLimiter)
+	e.DELETE("/plans/:id/readings/:reading_id", api.DeleteReading, generalRateLimiter)
+	e.GET("/account", api.AccountHandler)
+	e.POST("/account/settings", api.UpdateSettings, generalRateLimiter)
+	e.POST("/account/test-email", api.SendTestEmailHandler, generalRateLimiter)
 
-	e.GET("/notifications/count", notificationCount(db))
-	e.GET("/notifications/dropdown", notificationDropdown(db))
+	e.GET("/notifications/count", api.NotificationCount)
+	e.GET("/notifications/dropdown", api.NotificationDropdown)
 
 	// JSON API endpoints for React components
-	e.GET("/api/notifications/count", apiNotificationCount(db))
-	e.GET("/api/notifications/readings", apiNotificationReadings(db))
-	e.GET("/api/plans/:id/status", apiPlanStatus(db))
-	e.PUT("/plans/draft", apiSaveDraft(), generalRateLimiter)
+	e.GET("/api/notifications/count", api.APINotificationCount)
+	e.GET("/api/notifications/readings", api.APINotificationReadings)
+	e.GET("/api/plans/:id/status", api.APIPlanStatus)
+	e.PUT("/api/plans/draft", api.APISaveDraft, generalRateLimiter)
+	e.POST("/api/push/subscribe", api.SaveSubscription, generalRateLimiter)
+	e.POST("/api/push/unsubscribe", api.RemoveSubscription, generalRateLimiter)
+	e.POST("/api/push/unsubscribe-all", api.RemoveAllSubscriptions, generalRateLimiter)
 
-	e.POST("/push/subscribe", saveSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe", removeSubscription(db), generalRateLimiter)
-	e.POST("/push/unsubscribe-all", removeAllSubscriptions(db), generalRateLimiter)
+	e.POST("/reading/:id/complete", api.CompleteReading, generalRateLimiter)
+	e.POST("/reading/:id/uncomplete", api.UncompleteReading, generalRateLimiter)
+	e.POST("/reading/:id/update", api.UpdateReading, generalRateLimiter)
 
-	e.POST("/reading/:id/complete", completeReading(db), generalRateLimiter)
-	e.POST("/reading/:id/uncomplete", uncompleteReading(db), generalRateLimiter)
-	e.POST("/reading/:id/update", updateReading(db), generalRateLimiter)
-
-	return e.Start(cfg.Port)
+	return e, nil
 }
 
-func configureLogging() {
-	level := viper.GetString("log_level")
-	parsedLevel, err := logrus.ParseLevel(level)
-	if err != nil {
-		logrus.SetLevel(logrus.InfoLevel)
-	} else {
-		logrus.SetLevel(parsedLevel)
+// purgeExpiredSessions deletes expired session rows at startup and daily until ctx ends.
+func purgeExpiredSessions(ctx context.Context, logger *slog.Logger, repo *repository.Repo) {
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		if err := repo.PurgeExpiredSessions(ctx); err != nil && ctx.Err() == nil {
+			logger.Warn("purging expired sessions", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
 	}
+}
+
+// newLogger returns the process logger, writing JSON to stdout at level.
+func newLogger(level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
 }

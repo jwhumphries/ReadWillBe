@@ -2,22 +2,18 @@
 package main
 
 import (
-	"encoding/gob"
+	"fmt"
+	"os"
 
-	"readwillbe/internal/views"
+	// The release image has no zoneinfo; TZ and the tz setting need it.
+	_ "time/tzdata"
+
+	"github.com/spf13/afero"
 )
 
-func init() {
-	gob.Register(views.ManualReading{})
-	gob.Register([]views.ManualReading{})
-}
-
-const SessionKey = "session"
-const UserKey = "session-user"
-const SessionUserIDKey = "userid"
-const SessionLastSeenKey = "last_seen"
-const SessionRefreshInterval = 3600
-
 func main() {
-	Execute()
+	if err := newRootCmd(afero.NewOsFs()).Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }

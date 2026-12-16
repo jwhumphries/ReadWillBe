@@ -1,33 +1,20 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>jwhumphries/renovate-config"],
-  "prHourlyLimit": 0,
-  "baseBranchPatterns": ["dev"],
-  "ignorePaths": [".dagger/**"],
-  "minimumReleaseAge": null,
-  "platformAutomerge": true,
-  "postUpdateOptions": ["gomodTidyE"],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Update Docker images in Dagger pipeline",
-      "managerFilePatterns": ["/^\\.dagger/main\\.go$/"],
-      "matchStrings": [
-        "From\\(\"(?<depName>[^\"]+?):(?<currentValue>[^@\"]+?)(?:@(?<currentDigest>sha256:[a-f0-9]+))?\"\\)"
-      ],
-      "datasourceTemplate": "docker"
-    }
+  "extends": [
+    "github>jwhumphries/renovate-config:grouped",
+    "github>jwhumphries/renovate-config:dagger",
+    "github>jwhumphries/renovate-config:go"
+  ],
+  "baseBranchPatterns": [
+    "dev"
   ],
   "packageRules": [
     {
-      "description": "The chart's image.tag is stamped by the release workflow; keep it empty in git",
-      "matchFileNames": ["charts/readwillbe/values.yaml"],
+      "description": "The release workflow stamps chart/values.yaml image.digest; an empty digest would otherwise get a pinDigest of :latest",
+      "matchFileNames": [
+        "chart/values.yaml"
+      ],
       "enabled": false
-    },
-    {
-      "description": "Automerge minor changes",
-      "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
-      "automerge": true
     }
   ]
 }

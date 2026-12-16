@@ -1,14 +1,14 @@
 package model
 
-import (
-	"time"
-
-	"gorm.io/gorm"
-)
+import "time"
 
 // User is an account that owns plans and receives notifications.
 type User struct {
-	gorm.Model
+	ID        uint       `gorm:"primarykey"`
+	CreatedAt time.Time  `gorm:"autoCreateTime"`
+	UpdatedAt *time.Time `gorm:"autoUpdateTime"`
+	// DeletedAt marks a soft-deleted row; the repository hides those rows.
+	DeletedAt            *time.Time `gorm:"index"`
 	Name                 string
 	Email                string `gorm:"uniqueIndex"`
 	Password             string
@@ -16,9 +16,6 @@ type User struct {
 	PushSubscriptions    []PushSubscription
 	NotificationsEnabled bool
 	NotificationTime     string
-	CreatedAt            time.Time  `gorm:"autoCreateTime"`
-	UpdatedAt            *time.Time `gorm:"autoUpdateTime"`
-	DeletedAt            *time.Time
 
 	// Email notifications (in addition to push)
 	EmailNotificationsEnabled bool   `gorm:"default:false"`

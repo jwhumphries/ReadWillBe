@@ -1,0 +1,102 @@
+package handlers
+
+import (
+	"net/http"
+	"sort"
+
+	"github.com/labstack/echo/v5"
+
+	mw "github.com/jwhumphries/readwillbe/internal/middleware"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/views"
+)
+
+// DashboardHandler renders the dashboard of active and overdue readings.
+func (a *API) DashboardHandler(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return c.Redirect(http.StatusFound, "/auth/sign-in")
+	}
+
+	// Fetch only relevant readings (active today or overdue, excluding future)
+	// using optimized SQL query
+	readings, err := a.Repo.DashboardReadings(c.Request().Context(), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load dashboard data").Wrap(err)
+	}
+
+	// Filter to active/overdue readings and group by plan
+	planGroups := groupReadingsByPlan(readings)
+
+	weeklyCount, err := a.Repo.WeeklyCompletedCount(c.Request().Context(), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
+	}
+
+	monthlyCount, err := a.Repo.MonthlyCompletedCount(c.Request().Context(), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
+	}
+
+	return render(c, 200, views.DashboardPage(a.page(), &user, planGroups, weeklyCount, monthlyCount))
+}
+
+func groupReadingsByPlan(readings []model.Reading) []model.PlanGroup {
+	// Filter to only active today or overdue readings
+	var activeReadings []model.Reading
+	for _, r := range readings {
+		if r.IsActiveToday() || r.IsOverdue() {
+			activeReadings = append(activeReadings, r)
+		}
+	}
+
+	// Group by PlanID
+	groupMap := make(map[uint]*model.PlanGroup)
+	for _, r := range activeReadings {
+		if group, exists := groupMap[r.PlanID]; exists {
+			group.Readings = append(group.Readings, r)
+		} else {
+			groupMap[r.PlanID] = &model.PlanGroup{
+				Plan:     r.Plan,
+				Readings: []model.Reading{r},
+			}
+		}
+	}
+
+	// Convert map to slice
+	var groups []model.PlanGroup
+	for _, g := range groupMap {
+		// Sort readings within group by date (oldest first)
+		sort.Slice(g.Readings, func(i, j int) bool {
+			return g.Readings[i].Date.Before(g.Readings[j].Date)
+		})
+		groups = append(groups, *g)
+	}
+
+	// Sort groups by oldest reading date (most urgent first)
+	sort.Slice(groups, func(i, j int) bool {
+		return groups[i].Readings[0].Date.Before(groups[j].Readings[0].Date)
+	})
+
+	return groups
+}
+
+// DashboardStatsPartial returns just the stats section for HTMX updates
+func (a *API) DashboardStatsPartial(c *echo.Context) error {
+	user, ok := mw.GetSessionUser(c)
+	if !ok {
+		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	weeklyCount, err := a.Repo.WeeklyCompletedCount(c.Request().Context(), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load weekly stats").Wrap(err)
+	}
+
+	monthlyCount, err := a.Repo.MonthlyCompletedCount(c.Request().Context(), user.ID)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Failed to load monthly stats").Wrap(err)
+	}
+
+	return render(c, http.StatusOK, views.DashboardStats(weeklyCount, monthlyCount))
+}

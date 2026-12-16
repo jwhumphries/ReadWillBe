@@ -1,14 +1,7 @@
 package views
 
-import "readwillbe/internal/model"
+import "github.com/jwhumphries/readwillbe/internal/model"
 import "fmt"
-
-templ NotificationBell(count int) {
-	@React("NotificationBell", map[string]interface{}{
-		"initialCount": count,
-		"pollInterval": 60000,
-	})
-}
 
 templ NotificationDropdown(readings []model.Reading) {
 	if len(readings) == 0 {

@@ -8,7 +8,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
-	"github.com/stretchr/testify/assert"
 )
 
 func TestGzipConfiguration(t *testing.T) {
@@ -36,9 +35,15 @@ func TestGzipConfiguration(t *testing.T) {
 
 		e.ServeHTTP(rec, req)
 
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "short response", rec.Body.String())
-		assert.Empty(t, rec.Header().Get(echo.HeaderContentEncoding))
+		if rec.Code != http.StatusOK {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		if got := rec.Body.String(); got != "short response" {
+			t.Errorf("body = %q, want %q", got, "short response")
+		}
+		if got := rec.Header().Get(echo.HeaderContentEncoding); got != "" {
+			t.Errorf("Content-Encoding = %q, want empty", got)
+		}
 	})
 
 	t.Run("Long response should be compressed", func(t *testing.T) {
@@ -48,9 +53,14 @@ func TestGzipConfiguration(t *testing.T) {
 
 		e.ServeHTTP(rec, req)
 
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "gzip", rec.Header().Get(echo.HeaderContentEncoding))
-		assert.True(t, rec.Body.Len() > 0)
-		assert.True(t, rec.Body.Len() < 1500)
+		if rec.Code != http.StatusOK {
+			t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
+		}
+		if got := rec.Header().Get(echo.HeaderContentEncoding); got != "gzip" {
+			t.Errorf("Content-Encoding = %q, want %q", got, "gzip")
+		}
+		if n := rec.Body.Len(); n <= 0 || n >= 1500 {
+			t.Errorf("compressed body length = %d, want between 1 and 1499", n)
+		}
 	})
 }

@@ -1,11 +1,11 @@
 package views
 
 import (
-	"readwillbe/internal/model"
-	"readwillbe/internal/views/components"
+	"github.com/jwhumphries/readwillbe/internal/model"
+	"github.com/jwhumphries/readwillbe/internal/views/components"
 )
 
-templ Account(cfg model.Config, user *model.User) {
+templ AccountPage(cfg Page, user *model.User) {
 	@Layout(cfg, user, "Account - ReadWillBe") {
 		<div class="max-w-2xl mx-auto space-y-6">
 			<h1 class="text-3xl font-bold">Account Settings</h1>
@@ -59,7 +59,7 @@ templ Account(cfg model.Config, user *model.User) {
 								id="notification_time"
 								name="notification_time"
 								value={ user.NotificationTime }
-								class="input input-bordered w-full"
+								class="input w-full"
 							/>
 						</div>
 						<div class="card-actions justify-end">
@@ -74,7 +74,7 @@ templ Account(cfg model.Config, user *model.User) {
 			<div class="card bg-base-200 shadow-xl" data-vapid-key={ cfg.VAPIDPublicKey }>
 				<div class="card-body space-y-4">
 					<h2 class="card-title">Browser Push Notifications</h2>
-					@components.AlertInfo("Enable browser notifications to receive alerts even when the app is closed.")
+					@components.Alert(components.AlertProps{Level: components.LevelInfo, Message: "Enable browser notifications to receive alerts even when the app is closed."})
 					<div id="push-subscription-status">
 						<div class="flex items-center gap-2">
 							<span class="badge badge-neutral" id="subscription-badge">Checking...</span>
@@ -84,7 +84,7 @@ templ Account(cfg model.Config, user *model.User) {
 						<button
 							type="button"
 							id="enable-push-btn"
-							onclick="enablePushNotifications()"
+							data-push-action="enable"
 							class="btn btn-primary hidden"
 						>
 							@BellIcon("h-5 w-5")
@@ -93,7 +93,7 @@ templ Account(cfg model.Config, user *model.User) {
 						<button
 							type="button"
 							id="disable-push-btn"
-							onclick="disablePushNotifications()"
+							data-push-action="disable"
 							class="btn btn-ghost hidden"
 						>
 							Disable Browser Notifications
@@ -105,7 +105,7 @@ templ Account(cfg model.Config, user *model.User) {
 				<div class="card bg-base-200 shadow-xl">
 					<div class="card-body space-y-4">
 						<h2 class="card-title">Email Notifications</h2>
-						@components.AlertInfo("Receive your daily readings via email at the time you choose below.")
+						@components.Alert(components.AlertProps{Level: components.LevelInfo, Message: "Receive your daily readings via email at the time you choose below."})
 						<form method="POST" action="/account/settings" class="space-y-4">
 							<input type="hidden" name="section" value="email"/>
 							<label class="flex items-start gap-4 cursor-pointer" for="email_notifications_enabled">
@@ -132,7 +132,7 @@ templ Account(cfg model.Config, user *model.User) {
 									id="email_notification_time"
 									name="email_notification_time"
 									value={ user.EmailNotificationTime }
-									class="input input-bordered w-full"
+									class="input w-full"
 								/>
 							</div>
 							<div class="space-y-1">
@@ -143,7 +143,7 @@ templ Account(cfg model.Config, user *model.User) {
 									name="notification_email"
 									value={ user.NotificationEmail }
 									placeholder={ user.Email }
-									class="input input-bordered w-full"
+									class="input w-full"
 								/>
 								<p class="text-xs opacity-70">Leave blank to use your account email</p>
 							</div>
@@ -165,7 +165,7 @@ templ Account(cfg model.Config, user *model.User) {
 										id="test-email-input"
 										name="email"
 										value={ user.GetNotificationEmail() }
-										class="input input-bordered input-sm w-full"
+										class="input input-sm w-full"
 									/>
 								</div>
 								<button type="submit" class="btn btn-outline btn-sm">
