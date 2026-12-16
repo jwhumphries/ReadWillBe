@@ -6,7 +6,7 @@ require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/a-h/templ v0.3.1118
 	github.com/alexedwards/argon2id v1.0.0
-	github.com/labstack/echo/v5 v5.4.7
+	github.com/labstack/echo/v5 v5.5.0
 	github.com/ncruces/go-sqlite3/gormlite v0.34.0
 	github.com/spf13/afero v1.15.0
 	github.com/spf13/cobra v1.10.2
