@@ -7,14 +7,5 @@
   ],
   "baseBranchPatterns": [
     "dev"
-  ],
-  "packageRules": [
-    {
-      "description": "The release workflow stamps chart/values.yaml image.digest; an empty digest would otherwise get a pinDigest of :latest",
-      "matchFileNames": [
-        "chart/values.yaml"
-      ],
-      "enabled": false
-    }
   ]
 }

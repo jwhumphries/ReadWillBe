@@ -10,6 +10,4 @@ type Session struct {
 	UserID    uint      `gorm:"index;not null"`
 	ExpiresAt time.Time `gorm:"index;not null"`
 	CreatedAt time.Time
-	// Draft is the in-progress manual plan for this session, as JSON.
-	Draft string
 }

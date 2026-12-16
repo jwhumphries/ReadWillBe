@@ -37,17 +37,12 @@ func newSessionAppWithConfig(t *testing.T, cfg config.Config) *sessionApp {
 	e.Use(mw.UserMiddleware(repo, cache.NewUserCache(time.Minute), cfg))
 	e.POST("/auth/sign-in", (&API{Repo: repo, Config: cfg, Hasher: newTestHasher()}).SignInWithEmailAndPassword)
 	e.POST("/auth/sign-out", (&API{Repo: repo, Config: cfg}).SignOut)
-	e.POST("/api/draft", (&API{Repo: repo}).APISaveDraft)
 	e.GET("/whoami", func(c *echo.Context) error {
 		user, ok := mw.GetSessionUser(c)
 		if !ok {
 			return c.NoContent(http.StatusUnauthorized)
 		}
-		title, _, err := getDraftData(c, repo)
-		if err != nil {
-			return err
-		}
-		return c.String(http.StatusOK, user.Email+"|"+title)
+		return c.String(http.StatusOK, user.Email)
 	})
 	return &sessionApp{t: t, e: e, repo: repo}
 }
@@ -131,8 +126,8 @@ func TestSignInSetsDatabaseSessionCookie(t *testing.T) {
 
 	rec := app.do(http.MethodGet, "/whoami", nil, cookie)
 	assertStatus(t, rec, http.StatusOK)
-	if got := rec.Body.String(); got != "me@example.com|" {
-		t.Errorf("body = %q, want %q", got, "me@example.com|")
+	if got := rec.Body.String(); got != "me@example.com" {
+		t.Errorf("body = %q, want %q", got, "me@example.com")
 	}
 }
 
@@ -280,62 +275,6 @@ func TestSignInReplacesExistingSession(t *testing.T) {
 
 	assertStatus(t, app.do(http.MethodGet, "/whoami", nil, first), http.StatusUnauthorized)
 	assertStatus(t, app.do(http.MethodGet, "/whoami", nil, second), http.StatusOK)
-}
-
-func TestDraftPersistsOnSession(t *testing.T) {
-	app := newSessionApp(t)
-	createTestUser(t, app.repo, "me@example.com", "correctpassword123")
-	cookie := app.signIn("me@example.com", "correctpassword123")
-
-	req := httptest.NewRequest(http.MethodPost, "/api/draft", strings.NewReader(`{"title":"Psalms","readings":[]}`))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	app.e.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d (body %q)", rec.Code, http.StatusOK, rec.Body.String())
-	}
-
-	rec = app.do(http.MethodGet, "/whoami", nil, cookie)
-	if got := rec.Body.String(); got != "me@example.com|Psalms" {
-		t.Errorf("body = %q, want %q", got, "me@example.com|Psalms")
-	}
-}
-
-func TestOversizedDraftIsRejected(t *testing.T) {
-	app := newSessionApp(t)
-	createTestUser(t, app.repo, "me@example.com", "correctpassword123")
-	cookie := app.signIn("me@example.com", "correctpassword123")
-
-	reading := `{"date":"2026-01-01","content":"` + strings.Repeat("x", MaxContentLength) + `"}`
-	n := maxDraftBytes/MaxContentLength + 1
-	body := `{"title":"Big","readings":[` + strings.TrimSuffix(strings.Repeat(reading+",", n), ",") + `]}`
-	req := httptest.NewRequest(http.MethodPost, "/api/draft", strings.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	app.e.ServeHTTP(rec, req)
-
-	assertStatus(t, rec, http.StatusRequestEntityTooLarge)
-	if draft := storedSessionDraft(t, app.repo, cookie); draft != "" {
-		t.Errorf("nothing is stored, got draft %q", draft)
-	}
-}
-
-func storedSessionDraft(t *testing.T, repo *repository.Repo, cookie *http.Cookie) string {
-	t.Helper()
-	draft, err := repo.SessionDraft(t.Context(), storedSession(t, repo, cookie).ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return draft
-}
-
-func TestWrappedDraftTooLargeMapsTo413(t *testing.T) {
-	code, _ := errorStatus(fmt.Errorf("saving draft: %w", errDraftTooLarge))
-	if code != http.StatusRequestEntityTooLarge {
-		t.Errorf("status = %d, want %d", code, http.StatusRequestEntityTooLarge)
-	}
 }
 
 func TestSignOutClearsCookieWhenSessionDeleteFails(t *testing.T) {
