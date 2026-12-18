@@ -3,7 +3,7 @@ image:
   # Stamped with the pushed digest by the release workflow; wins over tag.
   digest: ""
   # Used only when digest is empty; defaults to the chart appVersion.
-  tag: ""
+  tag: "@sha256:4c9e00a5e7583688d854273a5119f230e1e2791af463c37fc4710328cf145229"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
