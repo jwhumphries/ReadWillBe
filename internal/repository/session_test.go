@@ -1,9 +1,7 @@
 package repository
 
 import (
-	"encoding/json"
 	"errors"
-	"reflect"
 	"testing"
 	"time"
 
@@ -44,44 +42,12 @@ func TestSessionLifecycle(t *testing.T) {
 		t.Errorf("SessionByToken(unknown) error = %v, want ErrNotFound", err)
 	}
 
-	if err := repo.SaveSessionDraft(ctx, got.ID, `{"Title":"x"}`); err != nil {
-		t.Fatalf("SaveSessionDraft: %v", err)
-	}
-	got, err = repo.SessionByToken(ctx, token)
-	if err != nil {
-		t.Fatalf("SessionByToken: %v", err)
-	}
-	if got.Draft != "" {
-		t.Errorf("the per-request lookup does not load the draft, got %q", got.Draft)
-	}
-	draft, err := repo.SessionDraft(ctx, got.ID)
-	if err != nil {
-		t.Fatalf("SessionDraft: %v", err)
-	}
-	var gotDraft, wantDraft any
-	if err := json.Unmarshal([]byte(draft), &gotDraft); err != nil {
-		t.Fatalf("draft %q is not JSON: %v", draft, err)
-	}
-	if err := json.Unmarshal([]byte(`{"Title":"x"}`), &wantDraft); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(gotDraft, wantDraft) {
-		t.Errorf("draft = %s, want %s", draft, `{"Title":"x"}`)
-	}
-
 	if err := repo.DeleteSession(ctx, token); err != nil {
 		t.Fatalf("DeleteSession: %v", err)
 	}
 	_, err = repo.SessionByToken(ctx, token)
 	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("SessionByToken after delete error = %v, want ErrNotFound", err)
-	}
-}
-
-func TestSessionDraftOfMissingSessionIsNotFound(t *testing.T) {
-	_, err := testRepo(t).SessionDraft(t.Context(), 42)
-	if !errors.Is(err, ErrNotFound) {
-		t.Errorf("SessionDraft error = %v, want ErrNotFound", err)
 	}
 }
 

@@ -95,7 +95,6 @@ func TestNewServer_RouteTable(t *testing.T) {
 		"POST /reading/:id/complete",
 		"POST /reading/:id/uncomplete",
 		"POST /reading/:id/update",
-		"PUT /api/plans/draft",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("routes = %q, want %q", got, want)

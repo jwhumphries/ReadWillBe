@@ -25,11 +25,10 @@ func (r *Repo) CreateSession(ctx context.Context, userID uint, duration time.Dur
 }
 
 // SessionByToken returns the unexpired session for a raw token, or
-// ErrNotFound. Draft is left empty; load it with [Repo.SessionDraft] where it
-// is needed.
+// ErrNotFound.
 func (r *Repo) SessionByToken(ctx context.Context, token string) (model.Session, error) {
 	var session model.Session
-	err := r.db.WithContext(ctx).Omit("draft").
+	err := r.db.WithContext(ctx).
 		Where("token_hash = ? AND expires_at > ?", auth.HashToken(token), time.Now()).
 		First(&session).Error
 	if err != nil {
@@ -61,23 +60,6 @@ func (r *Repo) DeleteSession(ctx context.Context, token string) error {
 func (r *Repo) PurgeExpiredSessions(ctx context.Context) error {
 	if err := r.db.WithContext(ctx).Where("expires_at <= ?", time.Now()).Delete(&model.Session{}).Error; err != nil {
 		return fmt.Errorf("purge expired sessions: %w", err)
-	}
-	return nil
-}
-
-// SessionDraft returns the draft plan JSON stored on a session.
-func (r *Repo) SessionDraft(ctx context.Context, sessionID uint) (string, error) {
-	var session model.Session
-	if err := r.db.WithContext(ctx).Select("draft").Where("id = ?", sessionID).First(&session).Error; err != nil {
-		return "", fmt.Errorf("get session draft: %w", mapErr(err))
-	}
-	return session.Draft, nil
-}
-
-// SaveSessionDraft stores the draft plan JSON on a session.
-func (r *Repo) SaveSessionDraft(ctx context.Context, sessionID uint, draft string) error {
-	if err := r.db.WithContext(ctx).Model(&model.Session{}).Where("id = ?", sessionID).Update("draft", draft).Error; err != nil {
-		return fmt.Errorf("save session draft: %w", err)
 	}
 	return nil
 }

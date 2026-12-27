@@ -61,72 +61,14 @@ func (a *API) CreatePlanForm(c *echo.Context) error {
 	return render(c, 200, views.CreatePlanPage(a.page(), &user, nil))
 }
 
-// maxDraftBytes caps the encoded draft stored on a session row.
-const maxDraftBytes = 1 << 20
-
-var errDraftTooLarge = echo.NewHTTPError(http.StatusRequestEntityTooLarge, "draft plan is too large")
-
-// draftData is the in-progress manual plan kept on the session row.
-type draftData struct {
-	Title    string
-	Readings []views.ManualReading
-}
-
-func getDraftData(c *echo.Context, repo *repository.Repo) (string, []views.ManualReading, error) {
-	sess, ok := mw.GetSession(c)
-	if !ok {
-		return "", nil, errors.New("no session")
-	}
-	raw, err := repo.SessionDraft(c.Request().Context(), sess.ID)
-	if err != nil {
-		return "", nil, err
-	}
-	var draft draftData
-	if raw != "" {
-		if err := json.Unmarshal([]byte(raw), &draft); err != nil {
-			c.Logger().Error("decoding draft", "error", err)
-			return "", nil, err
-		}
-	}
-	if draft.Readings == nil {
-		draft.Readings = []views.ManualReading{}
-	}
-	c.Logger().Debug("loaded draft", "title", draft.Title, "readings", len(draft.Readings))
-	return draft.Title, draft.Readings, nil
-}
-
-func saveDraftData(c *echo.Context, repo *repository.Repo, title string, readings []views.ManualReading) error {
-	sess, ok := mw.GetSession(c)
-	if !ok {
-		return errors.New("no session")
-	}
-	data, err := json.Marshal(draftData{Title: title, Readings: readings})
-	if err != nil {
-		return err
-	}
-	if len(data) > maxDraftBytes {
-		return errDraftTooLarge
-	}
-	if err := repo.SaveSessionDraft(c.Request().Context(), sess.ID, string(data)); err != nil {
-		c.Logger().Error("saving draft", "error", err)
-		return err
-	}
-	c.Logger().Debug("saved draft", "title", title, "readings", len(readings))
-	return nil
-}
-
-// ManualPlanForm renders the manual plan form with the session's draft.
+// ManualPlanForm renders the empty manual plan form.
 func (a *API) ManualPlanForm(c *echo.Context) error {
 	user, ok := mw.GetSessionUser(c)
 	if !ok {
 		return c.Redirect(http.StatusFound, "/auth/sign-in")
 	}
 
-	title, readings, err := getDraftData(c, a.Repo)
-	if err != nil {
-		return fmt.Errorf("loading draft: %w", err)
-	}
-	return render(c, 200, views.ManualPlanPage(a.page(), &user, title, readings, nil))
+	return render(c, 200, views.ManualPlanPage(a.page(), &user, "", []views.ManualReading{}, nil))
 }
 
 // CreateManualPlan creates a plan from the submitted readings.
@@ -511,66 +453,6 @@ func (a *API) APIPlanStatus(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"status": plan.Status})
-}
-
-// APISaveDraft saves the draft plan sent by the React PlanEditor.
-func (a *API) APISaveDraft(c *echo.Context) error {
-	_, ok := mw.GetSessionUser(c)
-	if !ok {
-		return echo.NewHTTPError(http.StatusUnauthorized, "unauthorized")
-	}
-
-	var body struct {
-		Title    string `json:"title"`
-		Readings []struct {
-			Date    string `json:"date"`
-			Content string `json:"content"`
-		} `json:"readings"`
-	}
-
-	if err := c.Bind(&body); err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
-	}
-
-	title, readings, err := getDraftData(c, a.Repo)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get draft").Wrap(err)
-	}
-
-	// Update title if provided
-	if body.Title != "" {
-		if len(body.Title) > MaxTitleLength {
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("title exceeds maximum length of %d characters", MaxTitleLength))
-		}
-		if csvservice.IsFormulaInjection(body.Title) {
-			return echo.NewHTTPError(http.StatusBadRequest, "title cannot start with formula characters")
-		}
-		title = body.Title
-	}
-
-	// Update readings if provided
-	if body.Readings != nil {
-		readings = make([]views.ManualReading, len(body.Readings))
-		for i, r := range body.Readings {
-			if len(r.Content) > MaxContentLength {
-				return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("reading content exceeds maximum length of %d characters", MaxContentLength))
-			}
-			readings[i] = views.ManualReading{
-				ID:      strconv.Itoa(i + 1),
-				Date:    r.Date,
-				Content: r.Content,
-			}
-		}
-	}
-
-	if err := saveDraftData(c, a.Repo, title, readings); err != nil {
-		if errors.Is(err, errDraftTooLarge) {
-			return err
-		}
-		return echo.NewHTTPError(http.StatusInternalServerError, "failed to save draft").Wrap(err)
-	}
-
-	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // DeleteReading deletes one reading from a plan.
