@@ -32,7 +32,7 @@ The lint configs (`.golangci.yml`, `frontend/eslint.config.js`) and
   embedded by `sw.go` and served at `/serviceWorker.js` (root scope for push
   notifications); the notification icons in `internal/static/icons/` are
   served at `/icons/`. The Dagger Go source filter drops non-Go files, so
-  `dagger.json` lists both in `goInclude` (comma-separated).
+  `dagger.toml` lists both in `goInclude` (comma-separated).
 - **`chownData` is off.** There is no fly volume; the release image runs the
   binary as the non-root user and the chart's `fsGroup` makes `/data`
   writable.
