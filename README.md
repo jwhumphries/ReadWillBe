@@ -58,7 +58,7 @@ Set `READWILLBE_VAPID_PUBLIC_KEY`, `READWILLBE_VAPID_PRIVATE_KEY` and `READWILLB
 
 ## Development
 
-This project uses [Task](https://taskfile.dev/) for development workflows. Every check, build and release runs through the shared [app-base](https://github.com/jwhumphries/app-base) [Dagger](https://dagger.io/) module, pinned in `dagger.json`.
+This project uses [Task](https://taskfile.dev/) for development workflows. Every check, build and release runs through the shared [app-base](https://github.com/jwhumphries/app-base) [Dagger](https://dagger.io/) module, pinned in `dagger.toml`.
 
 ### Quick Start
 
